@@ -50,20 +50,15 @@
   select.placeholder{color:#9aa4ae;font-weight:500}
   select option{color:var(--ink)}
   .time{display:flex;flex-direction:column;gap:6px}
-  .tbtn{width:100%;min-height:50px;border:1.5px solid var(--line);border-radius:10px;background:var(--field);padding:10px 12px;font-size:18px;font-weight:600;text-align:left;white-space:nowrap}
-  .tbtn.empty{color:#9aa4ae;font-weight:500;font-size:16px}
-  .tp-display{font-size:40px;font-weight:800;text-align:center;margin:2px 0 2px;letter-spacing:.02em}
-  .tp-display span{color:var(--blue)}
-  .tp-hint{text-align:center;font-size:13px;color:var(--warn);min-height:1.3em;margin-bottom:6px}
-  .tp-label{font-size:13px;font-weight:700;color:var(--muted);margin:10px 0 6px}
-  .tp-grid{display:grid;gap:6px}
-  .tp-grid.h,.tp-grid.t{grid-template-columns:repeat(6,1fr)}
-  .tp-grid.o{grid-template-columns:repeat(5,1fr)}
-  .tp-grid button,.tp-ampm button{min-height:48px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-weight:700;font-size:18px}
-  .tp-grid button.on,.tp-ampm button.on{background:var(--blue);border-color:var(--blue);color:#fff}
-  .tp-ampm{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-  .tp-ampm button{min-height:54px;font-size:20px}
-  .tp-actions{display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px;margin-top:14px}
+  .trow{display:flex;gap:6px}
+  input.tin{flex:1;min-width:0;text-align:center;font-weight:700;padding:10px 4px;letter-spacing:.02em}
+  input.tin.bad{border-color:var(--bad);background:#fdecea}
+  .ap{flex:0 0 50px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--blue);font-weight:800;font-size:15px;padding:0}
+  .ap.pm{background:var(--brand);border-color:var(--brand);color:#fff}
+  .ap:disabled{color:#b5bdc6;background:var(--field)}
+  .tbad{font-size:12px;color:var(--bad);min-height:0}
+  .prevnote{display:block;background:#eef3f8;border:1px solid #d3e0ec;color:#2b4a66;border-radius:10px;padding:8px 10px;font-size:14px;margin-bottom:10px}
+  .prevnote b{color:var(--ink)}
   .now{border:0;background:var(--blue);color:#fff;border-radius:10px;font-weight:700;font-size:15px;min-height:42px}
   .stepper{display:flex;align-items:stretch;gap:6px}
   .stepper button{flex:0 0 46px;border:0;border-radius:10px;background:#dfe5eb;font-size:24px;font-weight:700;min-height:50px}
@@ -192,7 +187,7 @@
    - "Send" creates an Excel file and opens the phone's share menu
      so the driver can email it to the office.
    ============================================================ */
-const APP_VERSION = "1.20.1";
+const APP_VERSION = "1.21.0";
 const LISTS_FILE = "dropdowns.xlsx";
 
 // Used only if dropdowns.xlsx can't be loaded the very first time.
@@ -419,50 +414,41 @@ const TLABEL={pArrive:'Pickup Arrive',pLeave:'Pickup Leave',dArrive:'Drop Arrive
 function fmtMin(m){ m=((m%1440)+1440)%1440; return fmt12(`${pad(Math.floor(m/60))}:${pad(m%60)}`); }
 function timeSeq(){ const s=[['start',draft.start]]; draft.loads.forEach((L,i)=>TKEYS.forEach(k=>s.push([`L${i}.${k}`,L[k]]))); s.push(['end',draft.end]); return s; }
 function prevTimeFor(id){ let p=null; for(const [k,v] of timeSeq()){ if(k===id) return p; if(v) p=toMin(v); } return p; }
+/* Typed time entry: the driver types digits on the number keypad (730, 1245, 1530), with an AM/PM button and Now.
+   1-2 digits = hour, 3 digits = H:MM, 4 digits = HH:MM. 13-23 (or 0) is read as 24-hour time.
+   For 1-12, AM unless AM would come before the previous time entered and PM wouldn't: then PM, for 12 and 1-5,
+   or for 6-11 when PM is within 6 hours of the previous time (so a backwards typo still gets flagged at Review). */
+function parseTyped(raw, prev){
+  const d=String(raw||'').replace(/\D/g,'').slice(0,4);
+  if(!d) return '';
+  let h,m; if(d.length<=2){ h=+d; m=0; } else if(d.length===3){ h=+d[0]; m=+d.slice(1); } else { h=+d.slice(0,2); m=+d.slice(2); }
+  if(m>59||h>23) return null;
+  if(h===0||h>=13) return `${pad(h)}:${pad(m)}`;
+  const am=(h%12)*60+m, pm=am+720;
+  const usePM = prev!=null && am<prev && pm>=prev && (h===12 || h<=5 || pm-prev<=360);
+  return `${pad(usePM?(h%12)+12:h%12)}:${pad(m)}`;
+}
+const fmtNoAP=t=>{ const m=toMin(t); if(m==null) return ''; const h=Math.floor(m/60)%24; return `${h%12||12}:${pad(m%60)}`; };
 function makeTime(value, onChange, opt={}){
   let cur=value||'';
-  const btn=el('button',{type:'button',class:'tbtn'});
-  const paint=()=>{ btn.textContent=cur?fmt12(cur):'Tap to set'; btn.classList.toggle('empty',!cur); };
-  const set=v=>{ cur=v; paint(); onChange(v); };
-  btn.addEventListener('click',()=>openTimePicker({label:opt.label||'Time', value:cur, prev:opt.id?prevTimeFor(opt.id):null, onSet:set}));
-  paint();
-  return el('div',{class:'time'}, btn, el('button',{type:'button',class:'now',onclick:()=>set(nowHM())},'Now'));
-}
-function openTimePicker(o){
-  let h12=null, mm=0, pm=false, manual=false, note='';
-  if(o.value){ const m=toMin(o.value), H=Math.floor(m/60); pm=H>=12; h12=H%12||12; mm=m%60; manual=true; }
-  openModal(s=>{
-    const disp=el('div',{class:'tp-display'}), hint=el('div',{class:'tp-hint'});
-    const hb=[], tb=[], ob=[];
-    const amB=el('button',{type:'button','data-ap':'AM',onclick:()=>{ pm=false; manual=true; note=''; paint(); }},'AM');
-    const pmB=el('button',{type:'button','data-ap':'PM',onclick:()=>{ pm=true; manual=true; note=''; paint(); }},'PM');
-    const done=el('button',{type:'button',class:'btn primary',onclick:()=>{ const H=(h12%12)+(pm?12:0); closeModal(); o.onSet(`${pad(H)}:${pad(mm)}`); }},'Done');
-    function infer(){ // AM by default. Only 12 and 1-5 switch to PM, and only when AM would come before the previous time.
-      if(manual||o.prev==null||h12==null) return;
-      const am=(h12%12)*60+mm, p=am+720, afternoonHour=h12===12||h12<=5;
-      if(afternoonHour && am<o.prev && p>=o.prev){ pm=true; }
-      else { pm=false; note=''; }
-    }
-    function paint(){
-      disp.innerHTML=''; disp.append(`${h12??'--'}:${pad(mm)} `, el('span',null,pm?'PM':'AM'));
-      hb.forEach(b=>b.classList.toggle('on',+b.dataset.h===h12));
-      tb.forEach(b=>b.classList.toggle('on',h12!=null&&+b.dataset.t===Math.floor(mm/10)));
-      ob.forEach(b=>b.classList.toggle('on',h12!=null&&+b.dataset.o===mm%10));
-      amB.classList.toggle('on',!pm); pmB.classList.toggle('on',pm); done.disabled=h12==null;
-    }
-    [5,6,7,8,9,10,11,12,1,2,3,4].forEach(h=>hb.push(el('button',{type:'button','data-h':h,onclick:()=>{ h12=h; infer(); paint(); }},h)));
-    [0,1,2,3,4,5].forEach(t=>tb.push(el('button',{type:'button','data-t':t,onclick:()=>{ mm=t*10+mm%10; infer(); paint(); }},t)));
-    [0,1,2,3,4,5,6,7,8,9].forEach(d=>ob.push(el('button',{type:'button','data-o':d,onclick:()=>{ mm=Math.floor(mm/10)*10+d; infer(); paint(); }},d)));
-    s.append(el('button',{class:'linkbtn close',onclick:closeModal},'Cancel'), el('h3',null,o.label), disp,
-      el('div',{class:'tp-label'},'Hour'), el('div',{class:'tp-grid h'},hb),
-      el('div',{class:'tp-label'},'Minute – first digit'), el('div',{class:'tp-grid t'},tb),
-      el('div',{class:'tp-label'},'Minute – second digit'), el('div',{class:'tp-grid o'},ob),
-      el('div',{class:'tp-ampm'},amB,pmB),
-      el('div',{class:'tp-actions'},
-        el('button',{type:'button',class:'btn ghost',onclick:()=>{ closeModal(); o.onSet(''); }},'Clear'),
-        el('button',{type:'button',class:'btn blue',onclick:()=>{ closeModal(); o.onSet(nowHM()); }},'Now'), done));
-    paint();
-  });
+  const inp=el('input',{type:'text',class:'tbtn tin',inputmode:'numeric',pattern:'[0-9]*',placeholder:'--:--',autocomplete:'off','aria-label':opt.label||'Time'});
+  const ap=el('button',{type:'button',class:'ap','aria-label':'AM or PM'});
+  const bad=el('div',{class:'tbad'});
+  const paintAP=()=>{ const pm=cur&&toMin(cur)>=720; ap.textContent=pm?'PM':'AM'; ap.classList.toggle('pm',!!pm); ap.disabled=!cur; };
+  const show=()=>{ inp.value=cur?fmtNoAP(cur):''; inp.classList.remove('bad'); bad.textContent=''; paintAP(); };
+  const commit=v=>{ cur=v; paintAP(); onChange(v); };
+  // the first key typed after tapping in replaces the old time; after that, keys add normally (no select(), which races with typing)
+  let fresh=false;
+  inp.addEventListener('focus',()=>{ fresh=true; });
+  inp.addEventListener('beforeinput',e=>{ if(fresh&&String(e.inputType||'').startsWith('insert')) inp.value=''; fresh=false; });
+  inp.addEventListener('input',()=>{ const v=parseTyped(inp.value, opt.id?prevTimeFor(opt.id):null);
+    if(v===null){ inp.classList.add('bad'); return; } inp.classList.remove('bad'); bad.textContent=''; if(v!==cur) commit(v); });
+  inp.addEventListener('blur',()=>{ const v=parseTyped(inp.value, opt.id?prevTimeFor(opt.id):null);
+    if(v===null){ inp.classList.add('bad'); bad.textContent='Type the time like 730 or 1545'; return; } if(v!==cur) commit(v); show(); });
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter') inp.blur(); });
+  ap.addEventListener('click',()=>{ if(!cur) return; commit(`${pad((Math.floor(toMin(cur)/60)+12)%24)}:${pad(toMin(cur)%60)}`); show(); });
+  show();
+  return el('div',{class:'time'}, el('div',{class:'trow'},inp,ap), bad, el('button',{type:'button',class:'now',onclick:()=>{ commit(nowHM()); show(); }},'Now'));
 }
 function textIn(value, onChange, opts={}){
   const i=el('input',{type:'text',value:value||'',placeholder:opts.placeholder||'',autocomplete:'off',id:opts.id||null});
@@ -680,6 +666,7 @@ function loadCard(L,i){
     draft.loads.splice(i,1); openLoad=-1; save(); renderLoads(); toast('Load deleted');
   }},'Delete');
   card.append(el('div',{class:'load-body'},
+    prevLoadNote(i),
     el('ul',{class:'msgs',id:'issList'+i}),
     cargoChecks(L,i),
     hasMat(L)?field('Material', makePick('materials',L.material,v=>upd('material',v),{noun:'material'})):null,
@@ -705,6 +692,13 @@ function loadCard(L,i){
     el('div',{class:'load-actions'}, del, el('button',{type:'button',class:'btn blue',style:'flex:1',onclick:()=>{ openLoad=-1; renderLoads(); }},'Done with load '+(i+1)))
   ));
   return card;
+}
+/* Reference at the top of a load: when the load before it ended (its last time entered), or the Start Time for load 1,
+   so the driver can see where the new load's times should begin. */
+function prevLoadNote(i){
+  for(let k=i-1;k>=0;k--){ const P=draft.loads[k], t=P.dLeave||P.dArrive||P.pLeave||P.pArrive;
+    if(t) return el('div',{class:'prevnote'},'⏱ ',el('span',null,`${isPre(P)?'Pre-load':'Load'} ${k+1} ${P.dLeave||(isPre(P)&&P.pLeave)?'ended':'last time'}: `,el('b',null,fmt12(t))),el('span',{style:'color:var(--muted)'},' · start this load after that')); }
+  return draft.start?el('div',{class:'prevnote'},'⏱ ',el('span',null,'Start Time: ',el('b',null,fmt12(draft.start)))):null;
 }
 function cargoChecks(L,i){
   const box=(label,on,set)=>{ const cb=el('input',{type:'checkbox'}); cb.checked=on;
@@ -1173,7 +1167,7 @@ function openSwitch(){
     yes.onclick=()=>pick(true); no.onclick=()=>pick(false);
     s.append(el('button',{class:'linkbtn close',onclick:closeModal},'Cancel'), el('h3',null,'Switching trucks'),
       el('p',{class:'hint',style:'font-size:15px;margin:0 0 12px'},`This saves your timecard for truck ${draft.truck||'?'} up to the time you switched. After you send it, your ${nextCard()} timecard for today starts with your new truck.`),
-      field('What time did you switch?', makeTime(st.at,v=>{ st.at=v; st.err=''; draw(); },{label:'Switch time'})),
+      field('What time did you switch?', makeTime(st.at,v=>{ st.at=v; st.err=''; },{label:'Switch time'})),
       field(`Ending mileage on truck ${draft.truck||'?'}`, textIn(st.miles,v=>st.miles=v,{numeric:true,digits:true,id:'switchMiles'})),
       (+draft.lunch||0)>0?field('Did you already take your lunch today?', el('div',{class:'yn'},yes,no)):null,
       err,
