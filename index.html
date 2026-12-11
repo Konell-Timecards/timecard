@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2a33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Timecard">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Truck Timecard</title>
+<meta name="claude:search" content="A mobile daily timecard app for truck drivers. Drivers pick their name, truck, materials and job locations from dropdowns, tap Now to stamp times, add loads, sign with a finger and send an Excel file to the office. Looks like a phone app with big buttons and a sticky Review and Send bar.">
+<style>
+  :root{
+    --bg:#eceff2; --card:#fff; --ink:#18212b; --muted:#5d6977; --line:#d5dbe1;
+    --brand:#1f2a33; --accent:#e07a1f; --accent-ink:#fff; --blue:#2c6aa6;
+    --ok:#2e7d32; --bad:#c62828; --warn:#a15c00; --field:#f6f8fa;
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  button,input,select,textarea{font:inherit;color:inherit}
+  header{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+  header h1{font-size:19px;margin:0;flex:1;line-height:1.15}
+  header h1 small{display:block;font-size:12px;font-weight:500;opacity:.75}
+  .iconbtn{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:10px;min-width:44px;height:44px;font-size:20px}
+  main{padding:12px 12px 120px;max-width:640px;margin:0 auto}
+  .banner{border-radius:var(--r);padding:12px 14px;margin:0 0 12px;font-size:15px}
+  .banner.demo{background:#fff4e6;border:1px solid #f3c58f}
+  .banner.stale{background:#fdecea;border:1px solid #f1aaa4}
+  .banner.install{background:#e8f1fb;border:1px solid #b3cfee}
+  .banner b{display:block;margin-bottom:2px}
+  section.card{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  section.card h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+  .field{margin-bottom:12px;min-width:0}
+  .field:last-child{margin-bottom:0}
+  .field > label,.lbl{display:block;font-size:14px;font-weight:600;color:var(--muted);margin-bottom:4px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row > .field{margin-bottom:12px}
+  input[type=text],input[type=date],input[type=time],select,textarea{width:100%;min-height:50px;border:1.5px solid var(--line);border-radius:10px;background:var(--field);padding:10px 12px;font-size:18px;appearance:none;-webkit-appearance:none}
+  input[type=date],input[type=time]{min-width:0}
+  select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 22px,calc(100% - 12px) 22px;background-size:6px 6px;background-repeat:no-repeat;padding-right:32px}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue);background:#fff}
+  .missing input,.missing select{border-color:#e6a19b}
+  .pick .other{margin-top:6px}
+  select.placeholder{color:#9aa4ae;font-weight:500}
+  select option{color:var(--ink)}
+  .time{display:flex;flex-direction:column;gap:6px}
+  .tbtn{width:100%;min-height:50px;border:1.5px solid var(--line);border-radius:10px;background:var(--field);padding:10px 12px;font-size:18px;font-weight:600;text-align:left;white-space:nowrap}
+  .tbtn.empty{color:#9aa4ae;font-weight:500;font-size:16px}
+  .tp-display{font-size:40px;font-weight:800;text-align:center;margin:2px 0 2px;letter-spacing:.02em}
+  .tp-display span{color:var(--blue)}
+  .tp-hint{text-align:center;font-size:13px;color:var(--warn);min-height:1.3em;margin-bottom:6px}
+  .tp-label{font-size:13px;font-weight:700;color:var(--muted);margin:10px 0 6px}
+  .tp-grid{display:grid;gap:6px}
+  .tp-grid.h,.tp-grid.t{grid-template-columns:repeat(6,1fr)}
+  .tp-grid.o{grid-template-columns:repeat(5,1fr)}
+  .tp-grid button,.tp-ampm button{min-height:48px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-weight:700;font-size:18px}
+  .tp-grid button.on,.tp-ampm button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+  .tp-ampm{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .tp-ampm button{min-height:54px;font-size:20px}
+  .tp-actions{display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px;margin-top:14px}
+  .now{border:0;background:var(--blue);color:#fff;border-radius:10px;font-weight:700;font-size:15px;min-height:42px}
+  .stepper{display:flex;align-items:stretch;gap:6px}
+  .stepper button{flex:0 0 46px;border:0;border-radius:10px;background:#dfe5eb;font-size:24px;font-weight:700;min-height:50px}
+  .stepper output{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--line);border-radius:10px;background:var(--field);font-size:16px;font-weight:600;white-space:nowrap}
+  .total{display:flex;justify-content:space-between;align-items:baseline;background:#f1f4f7;border-radius:10px;padding:10px 12px;margin-top:4px}
+  .total span{color:var(--muted);font-weight:600;font-size:15px}
+  .total strong{font-size:24px}
+  .load{border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden;background:#fff}
+  .load.open{border-color:var(--blue)}
+  .load-head{display:flex;align-items:stretch;background:#f6f8fa;min-height:56px}
+  .load.open .load-head{background:#e8f1fb}
+  .load-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;padding:12px;text-align:left}
+  .handle{flex:0 0 40px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#8a94a0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;border-right:1px solid var(--line)}
+  .load.dragging{position:relative;z-index:5;box-shadow:0 10px 24px rgba(0,0,0,.22);transition:none}
+  .load.shift{transition:transform .15s ease}
+  .load.has-err{border-color:var(--bad)}
+  .load.has-warn{border-color:#e0a030}
+  .badge{font-size:12px;font-weight:800;border-radius:20px;padding:3px 8px;white-space:nowrap}
+  .badge:empty{display:none}
+  .badge.err{background:#fdecea;color:var(--bad)}
+  .badge.warn{background:#fff4e0;color:var(--warn)}
+  .load-body .msgs{margin-bottom:10px}
+  .ordernote{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+  .load-head .num{flex:0 0 32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+  .load-head .sum{flex:1;font-size:15px;line-height:1.3;min-width:0}
+  .load-head .sum em{display:block;font-style:normal;color:var(--muted);font-size:13px}
+  .load-head .chev{color:var(--muted);font-size:13px}
+  .load-body{padding:12px}
+  .leg{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:4px 0 8px;border-top:1px dashed var(--line);padding-top:10px}
+  .leg:first-child{border-top:0;padding-top:0}
+  .load-actions{display:flex;gap:10px;margin-top:6px}
+  .btn{border:0;border-radius:12px;min-height:52px;padding:0 16px;font-weight:700;font-size:17px}
+  .btn.primary{background:var(--accent);color:var(--accent-ink)}
+  .btn.blue{background:var(--blue);color:#fff}
+  .btn.ghost{background:#e4e9ee;color:var(--ink)}
+  .btn.danger{background:#fbe3e1;color:var(--bad)}
+  .btn.block{width:100%}
+  .btn:disabled{opacity:.45}
+  .cargo{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+  .cargo .chk{padding:8px 10px;min-width:0;white-space:nowrap}
+  .chk{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:7px 12px;font-weight:700;font-size:15px;background:var(--field);user-select:none}
+  .chk input{width:20px;height:20px;margin:0;accent-color:var(--blue)}
+  .chk.on{border-color:var(--blue);background:#e8f1fb}
+  .eqrow{display:flex;gap:8px;margin-bottom:6px}
+  .eqrow input{flex:1}
+  .eqrow button{flex:0 0 46px;border:0;border-radius:10px;font-weight:700}
+  .eqrow button.rm{background:#fbe3e1;color:var(--bad);font-size:18px}
+  .eqrow button.na{flex:0 0 54px;background:#e4e9ee;color:var(--ink);font-size:15px}
+  .eqrow button.na.on{background:var(--blue);color:#fff}
+  .eqrow input[readonly]{color:var(--muted);background:#eef1f4}
+  .add.repeat{border-color:var(--blue);background:#eef5fc;color:#1d4f80}
+  .add.pre{border-color:#6b4fa0;background:#f4f0fb;color:#4b3478}
+  .addrow{display:flex;gap:8px;margin-top:8px}
+  .addrow .add{flex:1;min-width:0;font-size:15px;padding:0 4px;white-space:nowrap;letter-spacing:-.01em}
+  .load.pre .num{background:#6b4fa0}
+  .load.pre .leg{color:#6b4fa0}
+  .add{width:100%;border:2px dashed var(--accent);background:#fff8f1;color:#a2520c;border-radius:12px;min-height:58px;font-weight:800;font-size:18px}
+  .hint{font-size:13px;color:var(--muted);margin-top:6px}
+  .empty{color:var(--muted);font-size:15px;margin:0 0 10px}
+  .yn{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .yn button{min-height:56px;border-radius:12px;border:2px solid var(--line);background:#fff;font-weight:800;font-size:18px}
+  .yn button.on.yes{background:var(--bad);border-color:var(--bad);color:#fff}
+  .yn button.on.no{background:var(--ok);border-color:var(--ok);color:#fff}
+  .sig-wrap{position:relative;border:1.5px solid var(--line);border-radius:10px;background:#fff;height:160px;touch-action:none}
+  .sig-wrap canvas{width:100%;height:100%;display:block;touch-action:none;border-radius:10px}
+  .sig-wrap .ph{position:absolute;left:0;right:0;bottom:34px;text-align:center;color:#a5aeb8;pointer-events:none;font-size:15px}
+  .sig-wrap .base{position:absolute;left:16px;right:16px;bottom:30px;border-bottom:1.5px solid #c9d0d7;pointer-events:none}
+  .sig-tools{display:flex;justify-content:flex-end;margin-top:6px}
+  .linkbtn{border:0;background:none;color:var(--blue);font-weight:700;padding:6px 4px;font-size:15px}
+  .bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:10px;align-items:center;box-shadow:0 -2px 10px rgba(0,0,0,.06)}
+  .bar .stats{flex:1;font-size:14px;color:var(--muted);line-height:1.25}
+  .bar .stats b{color:var(--ink);font-size:17px}
+  .bar .saved{display:block;font-size:12px}
+  .modal{position:fixed;inset:0;z-index:50;background:rgba(15,20,26,.55);display:none;align-items:flex-end;justify-content:center}
+  .modal.show{display:flex}
+  .sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
+  .sheet h3{margin:0 0 10px;font-size:20px}
+  .sheet .close{float:right}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px;margin-bottom:12px}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0;font-weight:600}
+  table.mini{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px}
+  table.mini th,table.mini td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+  table.mini th{color:var(--muted);font-weight:600}
+  .msgs{margin:0 0 12px;padding:0;list-style:none}
+  .msgs li{padding:8px 10px;border-radius:8px;margin-bottom:6px;font-size:15px}
+  .msgs .err{background:#fdecea;color:#8e1c1c}
+  .msgs .warn{background:#fff4e0;color:#7a4500}
+  .sendto{background:#f1f4f7;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .sendto b{word-break:break-all}
+  .stack > *{margin-bottom:10px}
+  .hist{list-style:none;padding:0;margin:0 0 12px}
+  .hist li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;font-size:15px}
+  .hist li div{flex:1}
+  .hist small{color:var(--muted);display:block}
+  .tag{font-size:12px;font-weight:700;border-radius:20px;padding:3px 8px}
+  .tag.sent{background:#e3f3e5;color:var(--ok)}
+  .tag.notsent{background:#fdecea;color:var(--bad)}
+  .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#18212b;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+  .toast.show{opacity:1}
+  .setup{background:#fff;border-radius:var(--r);padding:18px}
+  .setup h2{margin:0 0 6px}
+  .setup p{color:var(--muted);margin:0 0 14px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Truck Timecard<small id="company">&nbsp;</small></h1>
+  <button class="iconbtn" id="menuBtn" aria-label="Menu">☰</button>
+</header>
+<main id="main"></main>
+<div class="bar" id="bar" hidden>
+  <div class="stats"><b id="barHours">0.00 hrs</b> · <b id="barLoads">0 loads</b><span class="saved" id="savedNote">Saved on this phone</span></div>
+  <button class="btn primary" id="reviewBtn">Review &amp; Send</button>
+</div>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<script src="exceljs.min.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   TRUCK TIMECARD APP
+   - Dropdown lists come from dropdowns.xlsx (same folder as this file).
+     Edit that file in Excel and upload it again to change the lists.
+   - Each day is saved on the phone as the driver types.
+   - "Send" creates an Excel file and opens the phone's share menu
+     so the driver can email it to the office.
+   ============================================================ */
+const APP_VERSION = "1.20.1";
+const LISTS_FILE = "dropdowns.xlsx";
+
+// Used only if dropdowns.xlsx can't be loaded the very first time.
+const FALLBACK_LISTS = (()=>{
+  // active jobs from the office job list (Dec 2026): [job #, name, certified payroll, Washington, address, PM]
+  const jobs=[["224728", "CARING PLACE", 1, 0, "1516 MAIN STREET, OREGON CITY OR 97045", "Khara"], ["225746", "EL NIDO APARTMENTS", 0, 0, "5110 WEST SUNSET DRIVE, LAKE OSWEGO, OR 97035", "Khara"], ["225749", "BANKS HIGH SCHOOL", 1, 0, "13050 NW MAIN ST, BANKS OR 97106", "Khara"], ["226755", "CAL PORTLAND", 0, 0, "2172 NW MARINE DRIVE, TROUTDALE, OR 97060", "Khara"], ["226757", "OLD SCHOLLS FERRY RD", 0, 0, "5970 SW OLD SCHOLLS FERRY RD, PORTLAND OR 97225", "Khara"], ["226760", "CEDAR PARK MS", 1, 0, "11100 SW PARK WAY, PORTLAND OR 97225", "Khara"], ["226761", "CEDAR HILLS APARTMENTS", 0, 0, "10100 SW PARK WAY, PORTLAND, OR 97225", "Khara"], ["226762", "HOODLAND FIRE STATION", 1, 0, "25400 E SALMON RIVER RD - WELCHES, OR 97067", "Khara"], ["226764", "TRINITY ACADEMY", 0, 0, "7640 N DELAWARE AVE - PORTLAND, OR 97217", "Khara"], ["226769", "BANKS HIGH SCHOOL ELECTRICAL", 1, 0, "13050 NW MAIN ST, BANKS OR 97106", "Khara"], ["226772", "JAMES BEARD PUBLIC MARKET", 1, 0, "622 SW ALDER ST, PORTLAND OR 97205", "Khara"], ["226774", "VANCOUVER FIRE STATION", 1, 1, "213 NE 120TH AVE, VANCOUVER, WA 98684", "Khara"], ["226775", "ADELANTE DAYCARE", 1, 0, "1100 NE COMPTON DR STE 110, HILLSBORO OR 97006", "Khara"], ["226776", "TRINITY MAINTENANCE", 0, 0, "7640 N DELAWARE AVE - PORTLAND, OR 97217", "Khara"], ["226777", "SOHI HILLSBORO PUMP STATION", 1, 0, "5678 SW 229TH AVE, HILLSBORO, OR 97007", "Khara"], ["226999", "YARD (small misc. jobs)", 0, 0, "", "Lisa"]].map(([num,name,cp,wa,addr,pm])=>({num,name,cp:!!cp,wa:!!wa,addr,pm}));
+  return {
+    drivers:["B. Shaffer", "J. VanLandingham", "S. Thornton Jr.", "T. Nielsen", "T. Lundeen"],
+    empNos:{"B. Shaffer": "638", "J. VanLandingham": "548", "S. Thornton Jr.": "540", "T. Nielsen": "637", "T. Lundeen": "636"},
+    trucks:["4755", "4756", "4759", "4760", "4761", "4780", "4781", "4782", "4783", "4784", "4796", "4711"],
+    truckTypes:{"4755": "Dump Truck", "4756": "Dump Truck", "4759": "Dump Truck", "4760": "Dump Truck", "4761": "Dump Truck", "4780": "Tractor Truck", "4781": "Tractor Truck", "4782": "Tractor Truck", "4783": "Tractor Truck", "4784": "Tractor Truck", "4796": "Tractor Truck", "4711": "Tractor Truck"},
+    boxes:["4980-01", "4980-02", "4980-03", "4980-04", "4980-05", "4980-06", "4980-07", "4980-08", "4980-09", "4980-10", "4980-11", "4980-12", "4980-13", "4980-14", "4980-15", "4980-16", "4980-17", "4980-18", "4980-19", "4980-20", "4980-21", "4980-22", "4980-23"], // Drop Boxes column in dropdowns.xlsx (empty = drivers type the box #)
+    boxTypes:{"4980-01": "40 CYD Drop Box", "4980-02": "40 CYD Drop Box", "4980-03": "16/21 CYD Drop Box", "4980-04": "16/21 CYD Drop Box", "4980-05": "10/15 CYD Drop Box", "4980-06": "40 CYD Drop Box", "4980-07": "40 CYD Drop Box", "4980-08": "Roll Off Flatbed", "4980-09": "40 CYD Drop Box", "4980-10": "40 CYD Drop Box", "4980-11": "16/21 CYD Drop Box", "4980-12": "16/21 CYD Drop Box", "4980-13": "40 CYD Drop Box", "4980-14": "40 CYD Drop Box", "4980-15": "40 CYD Drop Box", "4980-16": "10/15 CYD Drop Box", "4980-17": "40 CYD Drop Box", "4980-18": "Roll Off Container", "4980-19": "Roll Off Container", "4980-20": "Roll Off Container", "4980-21": "Roll Off Container", "4980-22": "40 CYD Drop Box", "4980-23": "40 CYD Drop Box"},
+    trailers:["None", "2850", "2852", "2856", "4801", "4811", "4822", "4880", "4881", "4886", "4887", "4888", "4889"],
+    materials:["3/4 Minus", "Drain Rock", "Screened Rock (4\"-2\")", "1\"-8\" Cobble", "Reject", "Dirt", "Boulders", "K-Crush", "Spoils", "Topsoil", "Screened Topsoil", "Contaminated Dirt", "Demo (mixed)", "Demo Concrete", "Demo Garbage", "Demo Asphalt", "Demo Steel", "Asphalt", "Crushed Asphalt", "Grindings", "Brush", "Wood Chips", "Concrete", "Recycle Screened", "Salvage Rock", "Strippings", "Metal", "Lumber"],
+    locations:orderLocations(["Konell Yard", "Allwood Recycling", "Carver Rock Products", "CC Meisel", "Coffin Butte", "Colvin Sand & Gravel", "Eagle Creek Rock Products", "Estacada Sand & Gravel", "Greenway Recycling", "Hillsboro Landfill", "JW Underground", "KR - Angel Quarry", "KR - Farmington", "KR - Gresham", "KR - Mt Hood", "KR - Reichold", "KR - Sherwood", "KR - Sundial", "Mt. Scott", "NW Excavating", "Phil Dumpsite", "Scappoose Sand & Gravel", "Section 30 Tapani", "Sesters", "Storedahl", "Wasco County"],jobs.map(jobLabel)),
+    costCodes:["10010", "10480", "10490", "10590", "10640", "10790", "13500", "14400", "11500", "11512", "13125", "23105"],
+    costCodeInfo:{"10010": {"name": "Mobilization", "use": "Yard/Job"}, "10480": {"name": "Haul scrap iron", "use": "Yard/Job"}, "10490": {"name": "Retail/Delivered Recycle \"Kcrush\"", "use": "Yard"}, "10590": {"name": "Haul Chips", "use": "Yard/Job"}, "10640": {"name": "Deliver topsoil", "use": "Yard"}, "10790": {"name": "Deliver boulders", "use": "Yard"}, "13500": {"name": "Haul Concrete/AC", "use": "Job"}, "14400": {"name": "Contaminated Soil (Waste Mangement, Republic)", "use": "Job"}, "11500": {"name": "Haul Demo", "use": "Job"}, "11512": {"name": "Haul wood to yard to grind, (Brush, wood)", "use": "Job"}, "13125": {"name": "Hydroexcavation (Konell Vac Truck Only)", "use": "Job"}, "23105": {"name": "Trucking - Pit Rock, Dirt, Strippings, Recycle, Kcrush", "use": "Job"}},
+    jobs,
+    inactiveJobs:[["222684", "BHS APOLLO TRENCHING", 1, 0, "546 NE 12TH AVE, PORTLAND, OR 97232", "Khara"], ["225737", "CEDARLINE APARTMENTS", 0, 0, "115 NE 10th DR GRESHAM, OR 97080", "Khara"], ["225747", "AUBURN FARMS PARK", 1, 0, "2041 N LOCUST ST, CANBY OR 97013", "Khara"], ["226765", "MOLALLA FIRE STATION 81/82", 0, 0, "", "Khara"], ["226766", "HOODLAND FIRE STATION - PLUMBING EXC", 1, 0, "25400 E SALMON RIVER RD - WELCHES, OR 97067", "Khara"], ["226767", "HOODLAND FIRE STATION - ELECTRICAL EXC", 1, 0, "25400 E SALMON RIVER RD - WELCHES, OR 97067", "Khara"], ["226768", "GRAYBAR HYDRANT", 0, 0, "4570 NE 122ND AVE - PORTLAND, OR 97230", "Khara"], ["226770", "SANDY RIVER FORCEMAIN REPAIR", 1, 0, "45.3659720 -121.9986670 EAST RIVERSIDE DRIVE, BRIGHTWOOD OR", "Khara"], ["226771", "KELSO SCHOOL AC GRINDINGS", 1, 0, "34651 SE KELSO RD, BORING, OR 97009", "Bruce"], ["226773", "CAMP KIWANIS DEMO", 0, 0, "83500 KIWANIS CAMP RD, RHODENDRON OR", "Khara"], ["226778", "ANT FARM", 0, 0, "39140 PROCTOR BLVD, SANDY OR 97055", "Khara"]].map(([num,name,cp,wa,addr,pm])=>({num,name,cp:!!cp,wa:!!wa,addr,pm}))
+  };
+})();
+const FALLBACK_SETTINGS = {company:"Konell Construction & Demolition", officeEmail:"Lisa@konell.net, Rachael@konell.net", entryCode:"Trucking"};
+
+/* ---------- storage (safe even if storage is blocked) ---------- */
+const mem = {};
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem(k); return v==null?(k in mem?mem[k]:d):JSON.parse(v);}catch(e){ return k in mem?mem[k]:d; } },
+  set(k,v){ mem[k]=v; try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} },
+  del(k){ delete mem[k]; try{ localStorage.removeItem(k);}catch(e){} }
+};
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+function el(tag, attrs, ...kids){
+  const n=document.createElement(tag);
+  if(attrs) for(const [k,v] of Object.entries(attrs)){
+    if(v==null||v===false) continue;
+    if(k==='class') n.className=v; else if(k==='html') n.innerHTML=v;
+    else if(k.startsWith('on')) n.addEventListener(k.slice(2),v);
+    else n.setAttribute(k, v===true?'':v);
+  }
+  for(const c of kids.flat()){ if(c==null||c===false) continue; n.append(c.nodeType?c:document.createTextNode(String(c))); }
+  return n;
+}
+const pad = n => String(n).padStart(2,'0');
+function todayISO(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function nowHM(){ const d=new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function toMin(t){ if(!t) return null; const [h,m]=t.split(':').map(Number); return isNaN(h)?null:h*60+(m||0); }
+function fmt12(t){ const m=toMin(t); if(m==null) return ''; let h=Math.floor(m/60)%24, mm=m%60; const ap=h>=12?'PM':'AM'; h=h%12||12; return `${h}:${pad(mm)} ${ap}`; }
+function fmtDate(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${+m}/${+d}/${y}`; }
+function uid(){ return 'TC-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase(); }
+function initialsOf(name){ return (name||'').split(/\s+/).filter(Boolean).map(w=>w[0].toUpperCase()).join('').slice(0,3); }
+function num(v){ const n=parseFloat(String(v).replace(/[^0-9.]/g,'')); return isNaN(n)?null:n; }
+function safeName(s){ return String(s||'').trim().replace(/\s+/g,'-').replace(/[^A-Za-z0-9._-]/g,''); }
+function toast(msg, ms=2600){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),ms); }
+
+/* ---------- state ---------- */
+let lists    = store.get('tc_lists', null);
+let settings = store.get('tc_settings', null);
+let profile  = store.get('tc_profile', null);   // {driver, truck, trailer}
+let lastMiles= store.get('tc_lastMiles', {});   // {truck: endMiles}
+let history  = store.get('tc_history', []);     // sent / not-sent timecards
+let draft    = store.get('tc_draft', null);
+let openLoad = -1;
+let usingFallback = false;
+
+function newDraft(){
+  const p=profile||{};
+  return { id:uid(), date:todayISO(), driver:p.driver||'', truck:p.truck||'', trailer:'',
+    start:'', end:'', lunch:0.5, down:0,
+    begMiles: (p.truck && lastMiles[p.truck]!=null) ? String(lastMiles[p.truck]) : '',
+    endMiles:'', trailerMiles:'', waMiles:'',
+    loads:[], injured:'', initials:initialsOf(p.driver), initialsTouched:false, notes:'', signature:'' };
+}
+function save(){ store.set('tc_draft', draft); const s=$('#savedNote'); if(s){ s.textContent='Saved on this phone · '+fmt12(nowHM()); } }
+function setF(k,v){ draft[k]=v; save(); updateTotals(); if(k==='start'||k==='end'||k==='date') refreshIssues(); }
+
+/* ---------- totals ---------- */
+function totalHours(d){
+  const s=toMin(d.start), e=toMin(d.end); if(s==null||e==null) return null;
+  let span=e-s; if(span<0) span+=1440;
+  const h=span/60-(+d.lunch||0)-(+d.down||0);
+  return Math.max(0, Math.round(h*100)/100);
+}
+function totalMiles(d){ const b=num(d.begMiles), e=num(d.endMiles); return (b!=null&&e!=null)? e-b : null; }
+function updateTotals(){
+  const h=totalHours(draft), m=totalMiles(draft);
+  const th=$('#totalHours'); if(th) th.textContent = h==null?'—':h.toFixed(2);
+  const tm=$('#totalMiles'); if(tm) tm.textContent = m==null?'—':m.toLocaleString();
+  const bh=$('#barHours'); if(bh) bh.textContent=(h==null?'0.00':h.toFixed(2))+' hrs';
+  const bl=$('#barLoads'); if(bl){ const n=haulCount(draft), pn=draft.loads.length-n; bl.textContent=n+(n===1?' load':' loads')+(pn?` + ${pn} pre-load${pn>1?'s':''}`:''); }
+}
+
+/* ---------- dropdown lists from dropdowns.xlsx ---------- */
+function cellText(c){
+  let v=c.value; if(v==null) return '';
+  if(typeof v==='object'){
+    if(v instanceof Date) return v.toLocaleDateString();
+    if(v.richText) return v.richText.map(r=>r.text).join('');
+    if('result' in v) v=v.result; else if(v.text) v=v.text;
+  }
+  return String(v==null?'':v).trim();
+}
+// Job folder names look like "221663 - Benson HS - KH" or "221999 - 1207 - Stoner Starbucks - TW"
+const JOB_RE=/\b(\d{6})(?:\s*-\s*(\d{3,4})\b)?/;
+function parseJob(a, name, pm, stripPm=true){
+  a=String(a||'').trim(); if(!a) return null;
+  a=a.replace(/^.*[\\\/](?=\s*\d{6})/,''); // a pasted folder path keeps only the folder name (a slash in a job name, like 81/82, stays)
+  const m=a.match(JOB_RE); if(!m) return null;
+  const num=m[2]?`${m[1]}-${m[2]}`:m[1];
+  if(!name){ const rest=a.slice(m.index+m[0].length).split(/\s+-\s+/).map(x=>x.trim()).filter(Boolean);
+    if(stripPm && rest.length>1 && /^[A-Z]{1,4}( [A-Z]{1,4})?$/.test(rest[rest.length-1])) pm=pm||rest.pop();
+    name=rest.join(' - '); }
+  return {num, name:(name||'').trim(), pm:(pm||'').trim(), cp:false, wa:false, addr:''};
+}
+/* Hauled From / To dropdown order: the yard place first (any place with "Yard" in its name, e.g. Konell Yard), right under it
+   the yard job (226999 - YARD (small misc. jobs)) so both yard options sit together, then the other active jobs in Jobs-tab
+   order, then the rock pits and dump sites. */
+function orderLocations(places, jobLabels){ const yd=x=>/yard/i.test(x);
+  return [...places.filter(yd), ...jobLabels.filter(yd), ...jobLabels.filter(x=>!yd(x)), ...places.filter(x=>!yd(x))]; }
+function jobLabel(j){ return j.name?`${j.num} - ${j.name}`:j.num; } // number and name always together: "226761 - CEDAR HILLS APARTMENTS"
+function jobOf(text){ const m=String(text||'').match(JOB_RE); return m?(m[2]?`${m[1]}-${m[2]}`:m[1]):''; }
+function jobInfo(num){ const a=((lists&&lists.jobs)||[]).find(x=>x.num===num); if(a) return Object.assign({known:true},a);
+  const i=((lists&&lists.inactiveJobs)||[]).find(x=>x.num===num); if(i) return Object.assign({known:true,inactive:true},i);
+  return {num,name:'',pm:'',cp:false,wa:false,addr:'',known:false}; }
+const LIST_KEYS = [['driver','drivers'],['truck','trucks'],['trailer','trailers'],['box','boxes'],['material','materials'],['location','locations'],['job','locations'],['haul','locations'],['pit','locations'],['dump','locations'],['cost','costCodes']];
+async function loadListsFile(){
+  if(typeof ExcelJS==='undefined') throw new Error('Excel library missing');
+  const res = await fetch(LISTS_FILE+'?v='+Date.now(), {cache:'no-store'});
+  if(!res.ok) throw new Error('dropdowns file not found');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await res.arrayBuffer());
+  const ws = wb.getWorksheet('Dropdowns') || wb.worksheets[0];
+  const out = {drivers:[],trucks:[],trailers:[],boxes:[],boxTypes:{},materials:[],locations:[],costCodes:[],empNos:{},truckTypes:{},costCodeInfo:{},jobs:[]};
+  // "paired" columns sit on the same row as their item: Employee # (driver), Truck Type (truck), Cost Code Name / Use (cost code)
+  const colKey = {}, pc={};
+  ws.getRow(1).eachCell((c,col)=>{ const h=cellText(c).toLowerCase();
+    if(h.includes('employee')||h.startsWith('emp')){ pc.emp=col; return; }
+    if(h.includes('truck')&&h.includes('type')){ pc.ttype=col; return; }
+    if(h.includes('box')&&(h.includes('type')||h.includes('desc'))){ pc.btype=col; return; }
+    if(h.includes('cost')&&(h.includes('name')||h.includes('desc'))){ pc.ccName=col; return; }
+    if(h.includes('cost')&&(h.includes('use')||h.includes('yard'))){ pc.ccUse=col; return; }
+    const hit=LIST_KEYS.find(([kw])=>h.includes(kw)); if(hit){ colKey[col]=hit[1]; if(hit[1]==='drivers') pc.drv=col; if(hit[1]==='trucks') pc.trk=col; if(hit[1]==='boxes') pc.box=col; if(hit[1]==='costCodes') pc.cc=col; } });
+  ws.eachRow((row,r)=>{ if(r===1) return; row.eachCell((c,col)=>{ const k=colKey[col]; const t=cellText(c); if(k&&t&&!out[k].includes(t)) out[k].push(t); });
+    const v=k=>pc[k]?cellText(row.getCell(pc[k])):'';
+    if(v('drv')&&v('emp')) out.empNos[v('drv')]=v('emp').replace(/^#/,'');
+    if(v('trk')&&v('ttype')) out.truckTypes[v('trk')]=v('ttype');
+    if(v('box')&&v('btype')) out.boxTypes[v('box')]=v('btype');
+    if(v('cc')&&(v('ccName')||v('ccUse'))) out.costCodeInfo[v('cc')]={name:v('ccName'),use:v('ccUse')}; });
+  // Jobs tab = active jobs (in the dropdowns). Inactive Jobs tab = finished jobs: not in the dropdowns, but their
+  // name, certified payroll and Washington status still apply when a driver types one in.
+  const readJobs=jw=>{ const list=[]; if(!jw) return list;
+    // Columns found by header: "Job (# - Name)" in column A; also Certified Payroll, Washington, Address, PM.
+    // The older layout (Job # | Job Name | PM | Certified Payroll) still works.
+    const jc={job:1};
+    jw.getRow(1).eachCell((c,col)=>{ const h=cellText(c).toLowerCase();
+      if(col===1) return;
+      if(h.includes('certified')||h.includes('pwr')||h.includes('prevailing')) jc.cp=col;
+      else if(h.includes('washington')||h==='wa') jc.wa=col;
+      else if(h.includes('address')) jc.addr=col;
+      else if(h==='pm'||h.includes('project')||h.includes('manager')) jc.pm=col;
+      else if(h.includes('name')) jc.name=col; });
+    const yes=v=>/^(y|yes|true|x|cp|\*\*\*|###|wa)/i.test(v);
+    const get=(row,k)=>jc[k]?cellText(row.getCell(jc[k])):'';
+    jw.eachRow((row,r)=>{ if(r===1) return;
+      const j=parseJob(cellText(row.getCell(1)), get(row,'name'), get(row,'pm'), !jc.pm);
+      if(!j) return; j.cp=yes(get(row,'cp')); j.addr=get(row,'addr');
+      j.wa=yes(get(row,'wa')) || /,\s*WA\b|\bWA\s+\d{5}|WASHINGTON/i.test(j.addr);
+      if(!list.some(x=>x.num===j.num)) list.push(j); });
+    return list; };
+  out.jobs=readJobs(wb.getWorksheet('Jobs'));
+  out.inactiveJobs=readJobs(wb.getWorksheet('Inactive Jobs')).filter(j=>!out.jobs.some(x=>x.num===j.num));
+  out.locations = orderLocations(out.locations, out.jobs.map(jobLabel));
+  const set = Object.assign({}, FALLBACK_SETTINGS);
+  const ss = wb.getWorksheet('Settings');
+  set.officeEmail=''; set.entryCode=''; // blank or missing "Entry Code" row = no code required
+  if(ss) ss.eachRow(row=>{ const k=cellText(row.getCell(1)).toLowerCase().replace(/[:\s]+$/,''), v=cellText(row.getCell(2));
+    if(k==='entry code'||k==='password'){ set.entryCode=v; return; }
+    if(!v) return; if(k==='office email'||k==='email') set.officeEmail=set.officeEmail?`${set.officeEmail}, ${v}`:v; /* several rows or comma-separated = several addresses */ else if(k==='company name'||k==='company') set.company=v; });
+  return {lists:out, settings:set};
+}
+async function refreshLists(showMsg){
+  try{
+    const r = await loadListsFile();
+    const changed = JSON.stringify(r.lists)!==JSON.stringify(lists) || JSON.stringify(r.settings)!==JSON.stringify(settings);
+    lists=r.lists; settings=r.settings; usingFallback=false;
+    store.set('tc_lists',lists); store.set('tc_settings',settings);
+    if(changed) render();
+    if(showMsg) toast('Dropdown lists updated');
+  }catch(e){
+    if(!lists){ lists=FALLBACK_LISTS; settings=FALLBACK_SETTINGS; usingFallback=true; render(); }
+    if(showMsg) toast("Couldn't get new lists — no signal? Using saved lists.");
+  }
+}
+
+/* ---------- reusable inputs ---------- */
+function field(label, control, hint){ return el('div',{class:'field'}, el('label',null,label), control, hint?el('div',{class:'hint'},hint):null); }
+function row(...kids){ return el('div',{class:'row'}, ...kids); }
+function section(title){ return el('section',{class:'card'}, el('h2',null,title)); }
+
+function makePick(listKey, value, onChange, opts={}){
+  const items = opts.items || (lists&&lists[listKey])||[];
+  const sel = el('select',{'aria-label':opts.noun||listKey});
+  sel.append(el('option',{value:'',disabled:true,hidden:true}, 'Tap to pick')); // grey label shown only while empty
+  sel.append(el('option',{value:'__other'},'Other (type it in)…'));
+  items.forEach(v=>sel.append(el('option',{value:v},opts.label?opts.label(v):v)));
+  const other = el('input',{type:'text',class:'other',placeholder:'Type '+(opts.noun||'it'),autocapitalize:'words',autocomplete:'off'});
+  if(opts.numeric) other.setAttribute('inputmode','numeric');
+  const isOther = !!value && !items.includes(value);
+  sel.value = isOther?'__other':(value||'');
+  const grey=()=>sel.classList.toggle('placeholder',!sel.value); grey(); sel.addEventListener('change',grey);
+  other.value = isOther?value:''; other.hidden=!isOther;
+  sel.addEventListener('change',()=>{ if(sel.value==='__other'){ other.hidden=false; other.focus(); onChange(other.value.trim()); } else { other.hidden=true; onChange(sel.value); } });
+  other.addEventListener('input',()=>onChange(other.value.trim()));
+  return el('div',{class:'pick'}, sel, other);
+}
+const truckType=v=>((lists&&lists.truckTypes)||{})[v]||'';
+const truckLabel=v=>truckType(v)?`${v} - ${truckType(v)}`:v;
+const ccInfo=v=>((lists&&lists.costCodeInfo)||{})[v]||{};
+const ccLabel=v=>ccInfo(v).name?`${v} - ${ccInfo(v).name}`:v;
+/* ---------- time picker (AM by default) ---------- */
+const TKEYS=['pArrive','pLeave','dArrive','dLeave'];
+const TLABEL={pArrive:'Pickup Arrive',pLeave:'Pickup Leave',dArrive:'Drop Arrive',dLeave:'Drop Leave'};
+function fmtMin(m){ m=((m%1440)+1440)%1440; return fmt12(`${pad(Math.floor(m/60))}:${pad(m%60)}`); }
+function timeSeq(){ const s=[['start',draft.start]]; draft.loads.forEach((L,i)=>TKEYS.forEach(k=>s.push([`L${i}.${k}`,L[k]]))); s.push(['end',draft.end]); return s; }
+function prevTimeFor(id){ let p=null; for(const [k,v] of timeSeq()){ if(k===id) return p; if(v) p=toMin(v); } return p; }
+function makeTime(value, onChange, opt={}){
+  let cur=value||'';
+  const btn=el('button',{type:'button',class:'tbtn'});
+  const paint=()=>{ btn.textContent=cur?fmt12(cur):'Tap to set'; btn.classList.toggle('empty',!cur); };
+  const set=v=>{ cur=v; paint(); onChange(v); };
+  btn.addEventListener('click',()=>openTimePicker({label:opt.label||'Time', value:cur, prev:opt.id?prevTimeFor(opt.id):null, onSet:set}));
+  paint();
+  return el('div',{class:'time'}, btn, el('button',{type:'button',class:'now',onclick:()=>set(nowHM())},'Now'));
+}
+function openTimePicker(o){
+  let h12=null, mm=0, pm=false, manual=false, note='';
+  if(o.value){ const m=toMin(o.value), H=Math.floor(m/60); pm=H>=12; h12=H%12||12; mm=m%60; manual=true; }
+  openModal(s=>{
+    const disp=el('div',{class:'tp-display'}), hint=el('div',{class:'tp-hint'});
+    const hb=[], tb=[], ob=[];
+    const amB=el('button',{type:'button','data-ap':'AM',onclick:()=>{ pm=false; manual=true; note=''; paint(); }},'AM');
+    const pmB=el('button',{type:'button','data-ap':'PM',onclick:()=>{ pm=true; manual=true; note=''; paint(); }},'PM');
+    const done=el('button',{type:'button',class:'btn primary',onclick:()=>{ const H=(h12%12)+(pm?12:0); closeModal(); o.onSet(`${pad(H)}:${pad(mm)}`); }},'Done');
+    function infer(){ // AM by default. Only 12 and 1-5 switch to PM, and only when AM would come before the previous time.
+      if(manual||o.prev==null||h12==null) return;
+      const am=(h12%12)*60+mm, p=am+720, afternoonHour=h12===12||h12<=5;
+      if(afternoonHour && am<o.prev && p>=o.prev){ pm=true; }
+      else { pm=false; note=''; }
+    }
+    function paint(){
+      disp.innerHTML=''; disp.append(`${h12??'--'}:${pad(mm)} `, el('span',null,pm?'PM':'AM'));
+      hb.forEach(b=>b.classList.toggle('on',+b.dataset.h===h12));
+      tb.forEach(b=>b.classList.toggle('on',h12!=null&&+b.dataset.t===Math.floor(mm/10)));
+      ob.forEach(b=>b.classList.toggle('on',h12!=null&&+b.dataset.o===mm%10));
+      amB.classList.toggle('on',!pm); pmB.classList.toggle('on',pm); done.disabled=h12==null;
+    }
+    [5,6,7,8,9,10,11,12,1,2,3,4].forEach(h=>hb.push(el('button',{type:'button','data-h':h,onclick:()=>{ h12=h; infer(); paint(); }},h)));
+    [0,1,2,3,4,5].forEach(t=>tb.push(el('button',{type:'button','data-t':t,onclick:()=>{ mm=t*10+mm%10; infer(); paint(); }},t)));
+    [0,1,2,3,4,5,6,7,8,9].forEach(d=>ob.push(el('button',{type:'button','data-o':d,onclick:()=>{ mm=Math.floor(mm/10)*10+d; infer(); paint(); }},d)));
+    s.append(el('button',{class:'linkbtn close',onclick:closeModal},'Cancel'), el('h3',null,o.label), disp,
+      el('div',{class:'tp-label'},'Hour'), el('div',{class:'tp-grid h'},hb),
+      el('div',{class:'tp-label'},'Minute – first digit'), el('div',{class:'tp-grid t'},tb),
+      el('div',{class:'tp-label'},'Minute – second digit'), el('div',{class:'tp-grid o'},ob),
+      el('div',{class:'tp-ampm'},amB,pmB),
+      el('div',{class:'tp-actions'},
+        el('button',{type:'button',class:'btn ghost',onclick:()=>{ closeModal(); o.onSet(''); }},'Clear'),
+        el('button',{type:'button',class:'btn blue',onclick:()=>{ closeModal(); o.onSet(nowHM()); }},'Now'), done));
+    paint();
+  });
+}
+function textIn(value, onChange, opts={}){
+  const i=el('input',{type:'text',value:value||'',placeholder:opts.placeholder||'',autocomplete:'off',id:opts.id||null});
+  if(opts.numeric){ i.setAttribute('inputmode','numeric'); i.setAttribute('pattern','[0-9]*'); }
+  i.addEventListener('input',()=>{ if(opts.digits){ const c=i.value.replace(/[^0-9]/g,''); if(c!==i.value) i.value=c; } onChange(i.value.trim()); });
+  return i;
+}
+function stepper(value, step, max, onChange){
+  const out = el('output',null, fmtHrs(value));
+  const set = v=>{ v=Math.max(0,Math.min(max,Math.round(v*100)/100)); out.textContent=fmtHrs(v); onChange(v); value=v; };
+  return el('div',{class:'stepper'},
+    el('button',{type:'button','aria-label':'less',onclick:()=>set(value-step)},'−'), out,
+    el('button',{type:'button','aria-label':'more',onclick:()=>set(value+step)},'+'));
+}
+function fmtHrs(v){ v=+v||0; if(v===0) return 'None'; if(v<1) return Math.round(v*60)+' min'; const h=Math.floor(v), q=Math.round((v-h)*4); return h+['','¼','½','¾'][q]+' hr'; }
+function fmtShort(t){ const f=fmt12(t); return f?f.replace(' AM','a').replace(' PM','p'):'–'; }
+
+/* ---------- screens ---------- */
+function render(){
+  $('#company').textContent = (settings&&settings.company)||' ';
+  const main=$('#main'); main.innerHTML='';
+  if(!lists){ $('#bar').hidden=true; main.append(el('div',{class:'setup'},el('p',null,'Loading dropdown lists…'))); return; }
+  if(!codeOk()){ $('#bar').hidden=true; renderCode(main); return; }
+  if(!profile){ $('#bar').hidden=true; renderSetup(main); return; }
+  if(!draft) { draft=newDraft(); save(); }
+  $('#bar').hidden=false;
+  renderForm(main);
+}
+
+function installBanner(){
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if(standalone || store.get('tc_hideInstall',false)) return null;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const b = el('div',{class:'banner install'},
+    el('b',null,'Put this app on your home screen'),
+    ios ? 'In Safari, tap the Share button (square with an arrow), then "Add to Home Screen".'
+        : 'In Chrome, tap the ⋮ menu, then "Add to Home screen" or "Install app".',
+    ' ', el('button',{class:'linkbtn',onclick:e=>{ store.set('tc_hideInstall',true); e.target.closest('.banner').remove(); }},'Got it'));
+  return b;
+}
+
+/* ---------- entry code ---------- */
+const normCode = c => String(c||'').trim().toLowerCase();
+function codeOk(){ const need=settings&&settings.entryCode; return !need || normCode(store.get('tc_code',''))===normCode(need); }
+function renderCode(main){
+  const had=!!store.get('tc_code','');
+  const inp=el('input',{type:'text',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'Entry code'});
+  const err=el('div',{class:'hint',style:'color:var(--bad);min-height:1.2em'});
+  const go=()=>{
+    if(normCode(inp.value)===normCode(settings.entryCode)){ store.set('tc_code',inp.value.trim()); render(); window.scrollTo(0,0); }
+    else { err.textContent='That code isn\'t right. Ask the office for the entry code.'; inp.select(); }
+  };
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
+  main.append(el('div',{class:'setup'},
+    el('h2',null, had?'New entry code needed':'Enter the entry code'),
+    el('p',null, had?'The office changed the entry code. Type the new one to keep using the app. Your timecard in progress is still saved.'
+                    :'Type the code from the office to open the timecard. You only need to do this once on this phone.'),
+    field('Entry code', inp), err,
+    el('button',{class:'btn primary block',onclick:go},'Open Timecard')));
+  setTimeout(()=>inp.focus(),50);
+}
+
+function renderSetup(main){
+  let drv=(profile&&profile.driver)||'', trk='', trl='';
+  const box = el('div',{class:'setup'},
+    el('h2',null,'Welcome'),
+    el('p',null,'Pick your name and your usual truck. You only do this once. You can change it later from the ☰ menu.'),
+    field('Your name', makePick('drivers','',v=>drv=v,{noun:'your name'})),
+    field('Your usual truck', makePick('trucks','',v=>trk=v,{noun:'truck #',numeric:true,label:truckLabel})),
+    field('Usual trailer (if any)', makePick('trailers','',v=>trl=v,{noun:'trailer #',numeric:true}), 'Fills in when you check Trailer on a load.'),
+    el('button',{class:'btn primary block',onclick:()=>{
+      if(!drv){ toast('Pick your name first'); return; }
+      profile={driver:drv,truck:trk,trailer:trl}; store.set('tc_profile',profile);
+      draft=newDraft(); save(); render(); window.scrollTo(0,0);
+    }},'Start')
+  );
+  const ib=installBanner(); if(ib) main.append(ib);
+  if(usingFallback) main.append(el('div',{class:'banner demo'},el('b',null,'Using built-in sample lists'),"The dropdowns.xlsx file couldn't be loaded, so these lists are samples."));
+  main.append(box);
+}
+
+function renderForm(main){
+  const ib=installBanner(); if(ib) main.append(ib);
+  if(usingFallback) main.append(el('div',{class:'banner demo'},el('b',null,'Using built-in sample lists'),"The dropdowns.xlsx file couldn't be loaded, so these lists are samples."));
+  if(draft.date!==todayISO() && (draft.loads.length||draft.start)){
+    main.append(el('div',{class:'banner stale'},el('b',null,`This timecard is for ${fmtDate(draft.date)} and hasn't been sent.`),'Finish and send it, or start a new one from the ☰ menu.'));
+  }
+  if(draft.switchOut){
+    main.append(el('div',{class:'banner install'},el('b',null,`🔄 Switching trucks at ${fmt12(draft.switchOut.at)}`),
+      `This timecard for truck ${draft.truck||'?'} is saved up to ${fmt12(draft.switchOut.at)} with ${draft.endMiles} miles. Finish it and tap Review & Send; your ${nextCard()} timecard for today starts right after.`,' ',
+      el('button',{class:'linkbtn',onclick:cancelSwitch},'Cancel switch')));
+  } else if(draft.part>1){
+    main.append(el('div',{class:'banner install'},el('b',null,`Timecard ${draft.part} for today`),
+      `You switched from truck ${draft.switchedFrom||'?'} at ${fmt12(draft.switchAt)}. Pick your new truck and check its beginning mileage. Start time is set to when you switched.`));
+  }
+
+  // 1. Driver & truck
+  const s1=section('Driver & Truck');
+  const date=el('input',{type:'date',value:draft.date}); date.addEventListener('change',()=>setF('date',date.value));
+  s1.append(
+    field('Date', date),
+    field('Driver Name', makePick('drivers',draft.driver,v=>{ draft.driver=v; if(!draft.initialsTouched){ draft.initials=initialsOf(v); const ii=$('#initials'); if(ii) ii.value=draft.initials; } save(); },{noun:'name'})),
+    field('Truck No.', makePick('trucks',draft.truck,v=>{ draft.truck=v; if(!draft.begMiles && lastMiles[v]!=null){ draft.begMiles=String(lastMiles[v]); const b=$('#begMiles'); if(b) b.value=draft.begMiles; } save(); updateTotals(); },{noun:'truck #',numeric:true,label:truckLabel}))
+  ); // trailer is picked on each load (Trailer checkbox)
+
+  // 2. Hours
+  const s2=section('Hours');
+  s2.append(
+    row(field('Start Time', makeTime(draft.start,v=>setF('start',v),{id:'start',label:'Start Time'})), field('End Time', makeTime(draft.end,v=>setF('end',v),{id:'end',label:'End Time'}))),
+    row(field('Lunch', stepper(draft.lunch,0.25,2,v=>setF('lunch',v))), field('Down Time', stepper(draft.down,0.25,12,v=>setF('down',v)))),
+    el('div',{class:'total'}, el('span',null,'Total Hours'), el('strong',{id:'totalHours'},'—'))
+  );
+
+  // 3. Mileage
+  const s3=section('Mileage');
+  s3.append(
+    row(field('Beg. Mileage', textIn(draft.begMiles,v=>setF('begMiles',v),{numeric:true,digits:true,id:'begMiles'})),
+        field('End Mileage', textIn(draft.endMiles,v=>setF('endMiles',v),{numeric:true,digits:true}))),
+    row(field('Trailer Mileage', textIn(draft.trailerMiles,v=>setF('trailerMiles',v),{numeric:true,digits:true})),
+        field('WA Mileage', textIn(draft.waMiles,v=>setF('waMiles',v),{numeric:true,digits:true}))),
+    el('div',{class:'total'}, el('span',null,'Miles Driven'), el('strong',{id:'totalMiles'},'—'))
+  );
+
+  // 4. Loads
+  const s4=section('Loads');
+  s4.append(el('div',{class:'banner demo ordernote',id:'orderNote',hidden:true},
+      el('span',null,'Loads are out of time order.'), el('button',{type:'button',class:'linkbtn',onclick:sortLoads},'Sort loads by time'), el('span',null,'or drag ⠿ to move one.')),
+    el('div',{id:'loads'}),
+    el('button',{class:'add',type:'button',onclick:addLoad},'+ Add Load'),
+    el('div',{class:'addrow'},
+      el('button',{class:'add repeat',type:'button',id:'repeatBtn',onclick:repeatLoad,hidden:!draft.loads.length},'↻ Repeat Last Load'),
+      el('button',{class:'add pre',type:'button',onclick:addPreLoad},'⬆ Pre-Load')),
+    el('div',{class:'hint'},'Add Load starts where your last load was dropped off. Repeat Last Load copies the same pick up, drop off, material and cost code. Pre-Load is for loading the truck ahead of time: where, start and end time, and the job it is for. You just enter the times.'));
+
+  // 5. Finish
+  const s5=section('Finish Up');
+  const yes=el('button',{type:'button',class:'yes'+(draft.injured==='Yes'?' on':'')},'Yes');
+  const no =el('button',{type:'button',class:'no'+(draft.injured==='No'?' on':'')},'No');
+  const pickYN=v=>{ setF('injured',v); yes.classList.toggle('on',v==='Yes'); no.classList.toggle('on',v==='No'); };
+  yes.onclick=()=>pickYN('Yes'); no.onclick=()=>pickYN('No');
+  const notes=el('textarea',{rows:2,placeholder:'Optional. Non-hauling work (meetings, training, breakdowns) goes here.'}); notes.value=draft.notes||''; notes.addEventListener('input',()=>setF('notes',notes.value));
+  const ini=textIn(draft.initials,v=>{ draft.initials=v.toUpperCase(); draft.initialsTouched=true; save(); },{id:'initials'}); ini.setAttribute('autocapitalize','characters');
+  s5.append(
+    field('Were you injured on the job today?', el('div',{class:'yn'},yes,no)),
+    field('Notes for the office', notes),
+    field('Employee Initial', ini),
+    field("Driver's Signature", sigPad())
+  );
+
+  main.append(s1,s2,s3,s4,s5);
+  renderLoads(); updateTotals();
+}
+
+/* ---------- loads ---------- */
+/* What a load carried: Materials (checked by default) and/or Equipment (with one or more equipment numbers). */
+const hasMat=L=>L.hasMaterial!==false, hasEq=L=>!!L.hasEquipment;
+/* Trailer: a checkbox on each load (unchecked by default) with a Trailer No. dropdown. New loads copy the previous load's trailer. */
+const hasTr=L=>!!L&&!!L.hasTrailer;
+const trailerItems=()=>((lists&&lists.trailers)||[]).filter(t=>!/^none$/i.test(t));
+function defaultTrailer(i){ for(let k=i-1;k>=0;k--){ const P=draft.loads[k]; if(hasTr(P)&&P.trailer) return P.trailer; }
+  const u=profile&&profile.trailer; return u&&!/^none$/i.test(u)?u:''; }
+/* Drop Box: a checkbox on each load (unchecked by default) with a Box #. Dropdown from the Drop Boxes list in dropdowns.xlsx;
+   typed in while that list is empty. Carries forward to new loads like Trailer. */
+const hasBox=L=>!!L&&!!L.hasBox;
+const boxItems=()=>((lists&&lists.boxes)||[]);
+const boxType=v=>((lists&&lists.boxTypes)||{})[v]||'';
+const boxLabel=v=>boxType(v)?`${v} - ${boxType(v)}`:v;
+function defaultBox(i){ for(let k=i-1;k>=0;k--){ const P=draft.loads[k]; if(hasBox(P)&&P.box) return P.box; } return ''; }
+const boxesUsed=d=>[...new Set(d.loads.filter(hasBox).map(L=>L.box).filter(Boolean))].join(', ');
+const cardCargo=L=>[cargoText(L),hasBox(L)?`Box ${L.box||'?'}`:''].filter(Boolean).join(' · '); // Material cell on the timecard tabs
+function carryTrailer(L,prev){ if(hasTr(prev)){ L.hasTrailer=true; L.trailer=prev.trailer||''; } else { L.hasTrailer=false; L.trailer=''; }
+  if(hasBox(prev)){ L.hasBox=true; L.box=prev.box||''; } else { L.hasBox=false; L.box=''; } return L; }
+const trailersUsed=d=>[...new Set(d.loads.filter(hasTr).map(L=>L.trailer).filter(Boolean))].join(', ');
+/* Pre-Load: loading the truck ahead of time. Location = L.from, Start = L.pArrive, End = L.pLeave, Job Number = L.preJob (required).
+   No drop off. All of its time is charged to the job it is for. */
+const isPre=L=>!!L&&L.type==='preload';
+const haulCount=d=>d.loads.filter(L=>!isPre(L)).length; // Total Loads: pre-loads don't count (the truck is only loaded, not driven)
+const PLABEL={pArrive:'Pre-load Start',pLeave:'Pre-load End'};
+const tlabel=(L,k)=>isPre(L)?(PLABEL[k]||TLABEL[k]):TLABEL[k];
+const loadKeys=L=>isPre(L)?['pArrive','pLeave']:TKEYS;
+const preJobLabel=L=>{ const j=jobOf(L.preJob); if(!j) return L.preJob||''; const ji=jobInfo(j); return ji.name?`${j} - ${ji.name}`:L.preJob; };
+const loadJobs=L=>[jobOf(L.from),isPre(L)?jobOf(L.preJob):jobOf(L.to)];
+const eqNums=L=>(L.equipment||[]).map(x=>String(x).trim()).filter(Boolean);
+function cargoText(L){ const p=[]; if(hasMat(L)) p.push(L.material||''); if(hasEq(L)) p.push('Equip '+(eqNums(L).join(', ')||'#?')); return p.filter(Boolean).join(' + '); }
+function loadSummary(L){
+  if(isPre(L)){ const t=[fmt12(L.pArrive),fmt12(L.pLeave)].filter(Boolean).join(' – ');
+    return [`Pre-Load · ${cargoText(L)||'Material?'}${hasTr(L)?` · Trailer ${L.trailer||'?'}`:''}${hasBox(L)?` · Box ${L.box||'?'}`:''}${L.ticket?` · #${L.ticket}`:''}`, `${L.from||'?'} · for job ${jobOf(L.preJob)||'?'}${t?' · '+t:''}`]; }
+  const top=(cargoText(L)||'Material?')+(hasTr(L)?` · Trailer ${L.trailer||'?'}`:'')+(hasBox(L)?` · Box ${L.box||'?'}`:'')+(L.ticket?` · #${L.ticket}`:'');
+  const t=[fmt12(L.pArrive),fmt12(L.dLeave)].filter(Boolean).join(' – ');
+  return [top, `${L.from||'?'} → ${L.to||'?'}${t?' · '+t:''}`];
+}
+function renderLoads(){
+  const c=$('#loads'); if(!c) return; c.innerHTML='';
+  if(!draft.loads.length) c.append(el('p',{class:'empty'},'No loads yet. Tap "Add Load" when you get your first one.'));
+  draft.loads.forEach((L,i)=>c.append(loadCard(L,i)));
+  const rb=$('#repeatBtn'); if(rb) rb.hidden=!draft.loads.length;
+  updateTotals(); refreshIssues();
+}
+function loadCard(L,i){
+  const open=openLoad===i;
+  const [a,b]=loadSummary(L);
+  const sum=el('span',{class:'sum'},a,el('em',null,b));
+  const handle=open?null:el('div',{class:'handle','aria-label':'Drag to reorder',title:'Drag to reorder'},'⠿');
+  if(handle) handle.addEventListener('pointerdown',e=>startDrag(e,i,handle));
+  const card=el('div',{class:'load'+(open?' open':'')+(isPre(L)?' pre':''),id:'load'+i},
+    el('div',{class:'load-head'}, handle,
+      el('button',{type:'button',class:'load-toggle',onclick:()=>{ openLoad=open?-1:i; renderLoads(); if(!open) document.getElementById('load'+i).scrollIntoView({block:'start',behavior:'smooth'}); }},
+        el('span',{class:'num'},String(i+1)), sum, el('span',{class:'badge',id:'iss'+i}), el('span',{class:'chev'},open?'Close ▲':'Edit ▼'))));
+  if(!open) return card;
+  const upd=(k,v)=>{ L[k]=v; save(); const [x,y]=loadSummary(L); sum.firstChild.textContent=x; sum.lastChild.textContent=y; refreshIssues(); };
+  const tl=k=>({id:`L${i}.${k}`,label:`Load ${i+1} · ${tlabel(L,k)}`});
+  let armed=false;
+  const del=el('button',{type:'button',class:'btn danger',onclick:()=>{
+    if(!armed){ armed=true; del.textContent='Tap again to delete'; setTimeout(()=>{ armed=false; del.textContent='Delete'; },3000); return; }
+    draft.loads.splice(i,1); openLoad=-1; save(); renderLoads(); toast('Load deleted');
+  }},'Delete');
+  card.append(el('div',{class:'load-body'},
+    el('ul',{class:'msgs',id:'issList'+i}),
+    cargoChecks(L,i),
+    hasMat(L)?field('Material', makePick('materials',L.material,v=>upd('material',v),{noun:'material'})):null,
+    hasEq(L)?field('Equipment #', equipBox(L,i,()=>upd('equipment',L.equipment))):null,
+    hasTr(L)?field('Trailer No.', makePick('trailers',L.trailer,v=>upd('trailer',v),{noun:'trailer #',numeric:true,items:trailerItems()})):null,
+    hasBox(L)?field('Drop Box #', boxItems().length?makePick('boxes',L.box,v=>upd('box',v),{noun:'box #',items:boxItems(),label:boxLabel})
+      :textIn(L.box,v=>upd('box',v),{placeholder:'Box #'})):null,
+    ...(isPre(L)?[
+    el('div',{class:'leg'},'Pre-Load'),
+    field('Location', makePick('locations',L.from,v=>upd('from',v),{noun:'job # or place'})),
+    row(field('Start Time', makeTime(L.pArrive,v=>upd('pArrive',v),tl('pArrive'))), field('End Time', makeTime(L.pLeave,v=>upd('pLeave',v),tl('pLeave')))),
+    field('Job Number (pre-loading for)', makePick('jobs',L.preJob,v=>upd('preJob',v),{noun:'job #',items:((lists&&lists.jobs)||[]).map(jobLabel)}), 'Required. The job this load is for.')
+    ]:[
+    el('div',{class:'leg'},'Pick up'),
+    field('Hauled From', makePick('locations',L.from,v=>upd('from',v),{noun:'job # or place'})),
+    row(field('Arrive', makeTime(L.pArrive,v=>upd('pArrive',v),tl('pArrive'))), field('Leave', makeTime(L.pLeave,v=>upd('pLeave',v),tl('pLeave')))),
+    el('div',{class:'leg'},'Drop off'),
+    field('Hauled To', makePick('locations',L.to,v=>upd('to',v),{noun:'job # or place'})),
+    row(field('Arrive', makeTime(L.dArrive,v=>upd('dArrive',v),tl('dArrive'))), field('Leave', makeTime(L.dLeave,v=>upd('dLeave',v),tl('dLeave'))))]),
+    field('Ticket #', textIn(L.ticket,v=>upd('ticket',v),{numeric:true})),
+    field('Cost Code', makePick('costCodes',L.costCode,v=>upd('costCode',v),{noun:'cost code',numeric:true,label:ccLabel})),
+    field('Notes (optional)', textIn(L.notes,v=>upd('notes',v),{placeholder:'Yards, weights…'})),
+    el('div',{class:'load-actions'}, del, el('button',{type:'button',class:'btn blue',style:'flex:1',onclick:()=>{ openLoad=-1; renderLoads(); }},'Done with load '+(i+1)))
+  ));
+  return card;
+}
+function cargoChecks(L,i){
+  const box=(label,on,set)=>{ const cb=el('input',{type:'checkbox'}); cb.checked=on;
+    const lab=el('label',{class:'chk'+(on?' on':'')},cb,label);
+    cb.addEventListener('change',()=>{ set(cb.checked); save(); renderLoads();
+      if(label==='Equipment'&&cb.checked){ const f=document.querySelector(`#load${i} .eqrow input`); if(f) f.focus(); } });
+    return lab; };
+  return el('div',{class:'cargo'},
+    box('Materials',hasMat(L),v=>{ L.hasMaterial=v; }),
+    box('Equipment',hasEq(L),v=>{ L.hasEquipment=v; if(v&&!(L.equipment&&L.equipment.length)) L.equipment=['']; }),
+    box('Trailer',hasTr(L),v=>{ L.hasTrailer=v; if(v&&!L.trailer) L.trailer=defaultTrailer(i); }),
+    box('Drop Box',hasBox(L),v=>{ L.hasBox=v; if(v&&!L.box) L.box=defaultBox(i); }));
+}
+function equipBox(L,i,changed){
+  // One input per equipment number; "+ Add another" for more. Kept in L.equipment (an array).
+  if(!Array.isArray(L.equipment)||!L.equipment.length) L.equipment=[''];
+  const wrap=el('div',{class:'eqlist'});
+  const draw=(focusLast)=>{ wrap.innerHTML='';
+    L.equipment.forEach((v,k)=>{ const na=String(v).trim().toUpperCase()==='N/A';
+      const inp=el('input',{type:'text',value:na?'N/A':v,placeholder:'Equipment #',autocomplete:'off',autocapitalize:'characters',readonly:na});
+      inp.addEventListener('input',()=>{ L.equipment[k]=inp.value; changed(); });
+      // N/A: for equipment that has no number. Counts as answered; tap again to clear.
+      const nab=el('button',{type:'button',class:'na'+(na?' on':''),'aria-label':'No number',onclick:()=>{ L.equipment[k]=na?'':'N/A'; changed(); draw(); }},'N/A');
+      const rm=L.equipment.length>1?el('button',{type:'button',class:'rm','aria-label':'Remove',onclick:()=>{ L.equipment.splice(k,1); changed(); draw(); }},'✕'):null;
+      wrap.append(el('div',{class:'eqrow'},inp,nab,rm)); });
+    wrap.append(el('button',{type:'button',class:'linkbtn',onclick:()=>{ L.equipment.push(''); changed(); draw(true); }},'+ Add another equipment #'));
+    if(focusLast){ const ins=wrap.querySelectorAll('input'); ins[ins.length-1].focus(); } };
+  draw(); return wrap;
+}
+function repeatLoad(){
+  // Same route again (shuttle runs): copy material, Hauled From, Hauled To and cost code. Times and ticket stay blank.
+  const prev=draft.loads[draft.loads.length-1]; if(!prev){ addLoad(); return; }
+  draft.loads.push({type:isPre(prev)?'preload':'',preJob:isPre(prev)?(prev.preJob||''):'',material:prev.material||'',hasMaterial:hasMat(prev),hasEquipment:hasEq(prev),equipment:hasEq(prev)?[...(prev.equipment||[])]:[],
+    from:prev.from||'',to:prev.to||'',costCode:prev.costCode||'',pArrive:'',pLeave:'',dArrive:'',dLeave:'',ticket:'',notes:''});
+  carryTrailer(draft.loads[draft.loads.length-1],prev);
+  openLoad=draft.loads.length-1; save(); renderLoads();
+  const c=document.getElementById('load'+openLoad); if(c) c.scrollIntoView({block:'start',behavior:'smooth'});
+  toast(`Load ${draft.loads.length}: same route as load ${draft.loads.length-1}`);
+}
+function addLoad(){
+  // The new load starts where the last one was dropped off: last Hauled To becomes this Hauled From.
+  // Hauled To is left blank; material and cost code carry over.
+  const prev=draft.loads[draft.loads.length-1]||{};
+  draft.loads.push({material:hasMat(prev)?(prev.material||''):'',hasMaterial:true,hasEquipment:false,equipment:[],from:(isPre(prev)?prev.from:prev.to)||'',to:'',costCode:prev.costCode||'',pArrive:'',pLeave:'',dArrive:'',dLeave:'',ticket:'',notes:''});
+  carryTrailer(draft.loads[draft.loads.length-1],prev);
+  openLoad=draft.loads.length-1; save(); renderLoads();
+  const c=document.getElementById('load'+openLoad); if(c) c.scrollIntoView({block:'start',behavior:'smooth'});
+}
+
+function addPreLoad(){
+  // Pre-Load: Location (starts where the truck is), Start/End time and the required Job Number it is for. No drop off.
+  const prev=draft.loads[draft.loads.length-1]||{};
+  draft.loads.push({type:'preload',preJob:'',material:hasMat(prev)?(prev.material||''):'',hasMaterial:true,hasEquipment:false,equipment:[],
+    from:(isPre(prev)?prev.from:prev.to)||'',to:'',costCode:prev.costCode||'',pArrive:'',pLeave:'',dArrive:'',dLeave:'',ticket:'',notes:''});
+  carryTrailer(draft.loads[draft.loads.length-1],prev);
+  openLoad=draft.loads.length-1; save(); renderLoads();
+  const c=document.getElementById('load'+openLoad); if(c) c.scrollIntoView({block:'start',behavior:'smooth'});
+}
+
+/* ---------- reorder loads ---------- */
+function loadStart(L, nm){ const ms=TKEYS.map(k=>nm(L[k])).filter(x=>x!=null); return ms.length?Math.min(...ms):Infinity; }
+function sortLoads(){
+  const nm=normFor(draft);
+  draft.loads=draft.loads.map((L,i)=>({L,i,k:loadStart(L,nm)})).sort((a,b)=>a.k-b.k||a.i-b.i).map(x=>x.L);
+  openLoad=-1; save(); renderLoads(); toast('Loads sorted by time');
+}
+function startDrag(e, i, handle){
+  if(e.button!=null && e.button!==0) return;
+  e.preventDefault();
+  const cards=[...document.querySelectorAll('#loads .load')], card=cards[i]; if(!card) return;
+  const sy0=window.scrollY, y0=e.clientY;
+  const mids=cards.map(c=>{ const r=c.getBoundingClientRect(); return r.top+sy0+r.height/2; });
+  const step=card.getBoundingClientRect().height+10;
+  let lastY=y0, target=i, dragging=true;
+  card.classList.add('dragging'); cards.forEach((c,j)=>{ if(j!==i) c.classList.add('shift'); });
+  try{ handle.setPointerCapture(e.pointerId); }catch(_){}
+  function update(){
+    const dy=(lastY+window.scrollY)-(y0+sy0), center=mids[i]+dy;
+    card.style.transform=`translateY(${dy}px)`;
+    target=i;
+    cards.forEach((c,j)=>{ let t=0;
+      if(j<i && center<mids[j]){ t=step; target--; }
+      if(j>i && center>mids[j]){ t=-step; target++; }
+      if(j!==i) c.style.transform=t?`translateY(${t}px)`:''; });
+  }
+  function tick(){ if(!dragging) return;
+    if(lastY<90) window.scrollBy(0,-10); else if(lastY>window.innerHeight-140) window.scrollBy(0,10);
+    update(); requestAnimationFrame(tick); }
+  const move=ev=>{ lastY=ev.clientY; update(); };
+  const up=()=>{ dragging=false;
+    handle.removeEventListener('pointermove',move); handle.removeEventListener('pointerup',up); handle.removeEventListener('pointercancel',up);
+    cards.forEach(c=>{ c.style.transform=''; c.classList.remove('dragging','shift'); });
+    if(target!==i){ const [m]=draft.loads.splice(i,1); draft.loads.splice(target,0,m); save(); toast(`Moved to load ${target+1}`); }
+    renderLoads(); };
+  handle.addEventListener('pointermove',move); handle.addEventListener('pointerup',up); handle.addEventListener('pointercancel',up);
+  requestAnimationFrame(tick);
+}
+function refreshIssues(){
+  if(!draft) return;
+  if(!draft.checked){ // nothing is flagged until the driver tries to send
+    draft.loads.forEach((L,i)=>{ const b=document.getElementById('iss'+i), card=document.getElementById('load'+i), ul=document.getElementById('issList'+i);
+      if(b){ b.textContent=''; b.className='badge'; } if(card) card.classList.remove('has-err','has-warn'); if(ul) ul.innerHTML=''; });
+    const on=$('#orderNote'); if(on) on.hidden=true;
+    return;
+  }
+  const a=analyze(draft);
+  draft.loads.forEach((L,i)=>{
+    const p=a.perLoad[i], b=document.getElementById('iss'+i), card=document.getElementById('load'+i), ul=document.getElementById('issList'+i);
+    if(b){ b.textContent=p.errs.length?'⚠ Fix':p.warns.length?'⚠ Check':''; b.className='badge'+(p.errs.length?' err':p.warns.length?' warn':''); }
+    if(card){ card.classList.toggle('has-err',!!p.errs.length); card.classList.toggle('has-warn',!p.errs.length&&!!p.warns.length); }
+    if(ul){ ul.innerHTML=''; p.errs.forEach(m=>ul.append(el('li',{class:'err'},'✖ '+m))); p.warns.forEach(m=>ul.append(el('li',{class:'warn'},'⚠ '+m))); }
+  });
+  const on=$('#orderNote'); if(on) on.hidden=!a.outOfOrder;
+}
+
+/* ---------- signature ---------- */
+function sigPad(){
+  const cv=el('canvas'); const ph=el('div',{class:'ph'},'Sign here with your finger');
+  const wrap=el('div',{class:'sig-wrap'}, el('div',{class:'base'}), ph, cv);
+  let ctx, drawing=false, last=null;
+  function size(){
+    const r=wrap.getBoundingClientRect(); if(!r.width) return;
+    const dpr=window.devicePixelRatio||1; cv.width=r.width*dpr; cv.height=r.height*dpr;
+    ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.lineWidth=2.6; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#0d1b2a';
+    if(draft.signature){ const img=new Image(); img.onload=()=>ctx.drawImage(img,0,0,r.width,r.height); img.src=draft.signature; ph.hidden=true; } else ph.hidden=false;
+  }
+  const pos=e=>{ const r=cv.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
+  cv.addEventListener('pointerdown',e=>{ e.preventDefault(); cv.setPointerCapture(e.pointerId); drawing=true; last=pos(e); ph.hidden=true; ctx.beginPath(); ctx.arc(last.x,last.y,1.2,0,7); ctx.fill(); });
+  cv.addEventListener('pointermove',e=>{ if(!drawing) return; e.preventDefault(); const p=pos(e); ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke(); last=p; });
+  const end=()=>{ if(!drawing) return; drawing=false; draft.signature=exportSig(cv); save(); };
+  cv.addEventListener('pointerup',end); cv.addEventListener('pointercancel',end); cv.addEventListener('pointerleave',end);
+  requestAnimationFrame(size); window.addEventListener('resize',()=>{ if(document.body.contains(cv)) size(); });
+  const clear=el('button',{type:'button',class:'linkbtn',onclick:()=>{ draft.signature=''; save(); size(); }},'Clear signature');
+  return el('div',null, wrap, el('div',{class:'sig-tools'},clear));
+}
+function exportSig(cv){
+  const w=600, h=Math.round(600*cv.height/cv.width);
+  const o=document.createElement('canvas'); o.width=w; o.height=h; const c=o.getContext('2d');
+  c.fillStyle='#fff'; c.fillRect(0,0,w,h); c.drawImage(cv,0,0,w,h); return o.toDataURL('image/png');
+}
+
+/* ---------- review & send ---------- */
+function normFor(d){ // minutes since midnight; overnight shifts push early-morning times to the next day
+  const S=toMin(d.start), E=toMin(d.end), over=S!=null&&E!=null&&E<S;
+  return t=>{ const m=toMin(t); return m==null?null:(over&&m<S?m+1440:m); };
+}
+function analyze(d){
+  const errs=[], warns=[], perLoad=d.loads.map(()=>({errs:[],warns:[]}));
+  const addL=(i,kind,msg,global=true)=>{ perLoad[i][kind].push(msg); if(global) (kind==='errs'?errs:warns).push(`Load ${i+1}: ${msg}`); };
+  const nm=normFor(d), S=toMin(d.start), E=toMin(d.end), over=S!=null&&E!=null&&E<S, Eadj=E==null?null:(over?E+1440:E);
+  // required
+  if(!d.date) errs.push('Date is missing');
+  if(!d.driver) errs.push('Driver name is missing');
+  if(!d.truck) errs.push('Truck No. is missing');
+  if(!d.start) errs.push('Start time is missing');
+  if(!d.end) errs.push('End time is missing');
+  if(!d.begMiles) errs.push('Beginning mileage is missing');
+  if(!d.endMiles) errs.push('Ending mileage is missing');
+  if(!d.injured) errs.push('Answer "Were you injured on the job today?"');
+  if(!d.signature) errs.push('Signature is missing');
+  // shift
+  if(S!=null&&E!=null){
+    const h=totalHours(d);
+    if(S===E) errs.push('Start and end time are the same');
+    else if(h!=null&&h<=0) errs.push('Total hours is 0 — lunch and down time are longer than the shift');
+    if(h!=null&&h>15) warns.push(`Total hours is ${h} — double-check start and end times`);
+    if(over) warns.push('End time is earlier than start time, so it counts as an overnight shift — check AM/PM');
+    if(!(+d.lunch) && Eadj-S>6*60) warns.push('No lunch entered for a shift over 6 hours');
+  }
+  // No "later than the current time" warnings: drivers often fill in times just before they leave a site.
+  if(d.date && d.date>todayISO()) warns.push('Date is in the future');
+  // mileage
+  const m=totalMiles(d);
+  if(m!=null&&m<0) errs.push('Ending mileage is less than beginning mileage');
+  if(m!=null&&m>800) warns.push(`${m} miles driven — double-check mileage`);
+  if(m===0&&d.loads.length) warns.push('0 miles driven but loads are entered — check mileage');
+  if(num(d.trailerMiles)>0 && !d.loads.some(hasTr)) warns.push('Trailer mileage is entered but no load has Trailer checked');
+  if(d.part>1 && d.switchedFrom && d.truck===d.switchedFrom) warns.push(`Same truck (${d.truck}) as your first timecard today. Pick the truck you switched to.`);
+  { const unknown=[...new Set(d.loads.flatMap(loadJobs).filter(j=>j&&!jobInfo(j).known))];
+    if(unknown.length) warns.push(`Job ${unknown.join(', ')} isn't on the job list. Double-check the number (the office will check it too).`); }
+  { const waJobs=[...new Set(d.loads.flatMap(loadJobs).filter(j=>j&&jobInfo(j).wa))];
+    if(waJobs.length && !num(d.waMiles)) warns.push(`Washington job today (${waJobs.join(', ')}) but no WA mileage entered`); }
+  // loads
+  const spans=[], tickets={};
+  d.loads.forEach((L,i)=>{
+    if(!hasMat(L)&&!hasEq(L)) addL(i,'errs','Check Materials or Equipment');
+    if(hasTr(L)&&!String(L.trailer||'').trim()) addL(i,'errs','Trailer is checked but no trailer # is picked');
+    if(hasBox(L)&&!String(L.box||'').trim()) addL(i,'errs','Drop Box is checked but no box # is entered');
+    if(hasEq(L)&&!eqNums(L).length) addL(i,'errs','Equipment is checked but no equipment # is entered (tap N/A if it has no number)');
+    const pre=isPre(L), miss=[]; if(hasMat(L)&&!L.material) miss.push('material');
+    if(pre){ if(!L.from) miss.push('location'); }
+    else { if(!L.from) miss.push('hauled from'); if(!L.to) miss.push('hauled to'); }
+    if(miss.length) addL(i,'errs',`${miss.join(', ')} missing`);
+    if(pre&&!String(L.preJob||'').trim()) addL(i,'errs','Job Number is missing (pick the job you are pre-loading for)');
+    else if(pre&&!jobOf(L.preJob)) addL(i,'errs',`Job Number "${L.preJob}" has no 6-digit job number`);
+    const blanks=loadKeys(L).filter(k=>!L[k]).map(k=>tlabel(L,k));
+    const yardEnd = !pre && i===d.loads.length-1 && blanks.length===1 && blanks[0]===TLABEL.dLeave; // last load can end at the drop
+    if(blanks.length===loadKeys(L).length) addL(i,'warns','No times entered'); else if(blanks.length && !yardEnd) addL(i,'warns',`Missing ${blanks.join(', ')}`);
+    const ts=TKEYS.filter(k=>L[k]).map(k=>({k,m:nm(L[k])}));
+    for(let j=1;j<ts.length;j++) if(ts[j].m<ts[j-1].m)
+      addL(i,'errs',`${tlabel(L,ts[j].k)} (${fmt12(L[ts[j].k])}) is before ${tlabel(L,ts[j-1].k)} (${fmt12(L[ts[j-1].k])}) — check AM/PM`);
+    if(ts.length){
+      const lo=ts.reduce((a,b)=>b.m<a.m?b:a), hi=ts.reduce((a,b)=>b.m>a.m?b:a);
+      spans.push({i,first:lo.m,last:hi.m});
+      if(S!=null&&lo.m<S) addL(i,'warns',`${tlabel(L,lo.k)} (${fmt12(L[lo.k])}) is before your start time (${fmt12(d.start)})`);
+      if(Eadj!=null&&hi.m>Eadj) addL(i,'warns',`${tlabel(L,hi.k)} (${fmt12(L[hi.k])}) is after your end time (${fmt12(d.end)})`);
+    }
+    if(L.costCode&&/^job$/i.test((ccInfo(L.costCode).use||'').trim())&&!loadJobs(L).some(Boolean))
+      addL(i,'warns',`Cost code ${ccLabel(L.costCode)} is a job code, but this load has no job number`);
+    if(L.from&&L.to&&L.from===L.to) addL(i,'warns',`Hauled From and Hauled To are both "${L.from}"`);
+    const t=(L.ticket||'').trim();
+    if(t){ if(t in tickets) addL(i,'warns',`Ticket #${t} is also on load ${tickets[t]+1}`); else tickets[t]=i; }
+  });
+  // order and overlaps (checked in time order, so a load that is only in the wrong place isn't called an overlap)
+  const sorted=[...spans].sort((a,b)=>a.first-b.first||a.i-b.i);
+  { const lunchMin=Math.round((+d.lunch||0)*60);
+    if(lunchMin>0 && Eadj!=null && spans.length){ const lastEnd=Math.max(...spans.map(x=>x.last)), gap=Math.max(0,Eadj-lastEnd);
+      if(gap<lunchMin) warns.push(`Lunch (${fmtHrs(+d.lunch)}) doesn't fit at the end of the day: only ${gap} min between your last load (${fmtMin(lastEnd)}) and your End Time (${fmt12(d.end)}). Lunch goes at the end of the day, so check your End Time or lunch.`); } }
+  const outOfOrder=sorted.some((x,k)=>x.i!==spans[k].i);
+  if(outOfOrder){
+    warns.push('Loads aren\'t in time order. Tap "Sort loads by time" or drag ⠿ to move them.');
+    sorted.forEach((x,k)=>{ if(x.i!==spans[k].i) addL(x.i,'warns','Out of time order',false); });
+  }
+  for(let k=1;k<sorted.length;k++){
+    const a=sorted[k-1], b=sorted[k];
+    if(b.first<a.last){
+      addL(b.i,'warns',`Times overlap load ${a.i+1}: starts at ${fmtMin(b.first)}, before load ${a.i+1} ends (${fmtMin(a.last)}). If the times truly overlapped, explain it in this load's Notes; otherwise correct the time.`);
+      addL(a.i,'warns',`Times overlap load ${b.i+1}: ends at ${fmtMin(a.last)}, after load ${b.i+1} starts (${fmtMin(b.first)}). If the times truly overlapped, explain it in the load's Notes; otherwise correct the time.`,false);
+    }
+  }
+  if(!d.loads.length) warns.push('No loads entered');
+  return {errs,warns,perLoad,outOfOrder};
+}
+function validate(d){ const a=analyze(d); return {errs:a.errs,warns:a.warns,outOfOrder:a.outOfOrder}; }
+function finalRecord(d){
+  const r=Object.assign(JSON.parse(JSON.stringify(d)), {
+    empNo: ((lists&&lists.empNos)||{})[d.driver]||'', trailer: trailersUsed(d), dropBoxes: boxesUsed(d),
+    totalHours: totalHours(d), totalMiles: totalMiles(d), totalLoads: haulCount(d), preLoads: d.loads.length-haulCount(d),
+    createdOn: new Date().toISOString(), appVersion: APP_VERSION });
+  officeTimes(r);
+  return r;
+}
+/* Office "Total Time": each load gets the time since the previous load finished (the first load counts
+   from the start time), rounded to the nearest quarter hour. What's left of the day, less lunch and down
+   time, goes on an end-of-day line. This matches how the office has been filling in the column. */
+function officeTimes(r){
+  // All times are exact minutes (no rounding); hours are shown to 2 decimals.
+  const nm=normFor(r), r2=x=>Math.round(x*100)/100, H=m=>m/60, mins=(a,b)=>{ const x=nm(a), y=nm(b); return x!=null&&y!=null?Math.max(0,y-x):0; };
+  const S=nm(r.start), E=nm(r.end), firstTime=L=>L?(nm(L.pArrive)??nm(L.pLeave)??nm(L.dArrive)??nm(L.dLeave)):null;
+  // Beginning of day = Start Time to the first load's first time (normally its Pickup Arrive). Not charged to a job.
+  const f0=firstTime(r.loads[0]);
+  r.startOfDay=(S!=null&&f0!=null)?H(f0-S):null;
+  let prev=f0;
+  r.loads.forEach(L=>{
+    const end=nm(L.dLeave)??nm(L.dArrive)??nm(L.pLeave)??nm(L.pArrive);
+    if(prev==null) prev=firstTime(L);
+    if(isPre(L)){ // a pre-load counts Start to End only; the time from the previous load's end to its Start goes on the "before pre-loads" line
+      const a=nm(L.pArrive), b=nm(L.pLeave);
+      L.preGap=(prev!=null&&a!=null)?Math.max(0,H(a-prev)):0;
+      L._from=a; L.totalTime=(a!=null&&b!=null)?Math.max(0,H(b-a)):null; L.rawTime=L.totalTime; if(end!=null) prev=end;
+    } else {
+    L.preGap=0;
+    L._from=prev; // load 1 counts from its own first time; later loads from the end of the previous load
+    L.totalTime=(prev!=null&&end!=null)?Math.max(0,H(end-prev)):null; L.rawTime=L.totalTime; if(end!=null) prev=end;
+    }
+    const toJob=isPre(L)?jobOf(L.preJob):jobOf(L.to), fromJob=jobOf(L.from);
+    L.job=toJob||fromJob; const ji=jobInfo(L.job); L.jobName=L.job?ji.name:''; L.pm=L.job?ji.pm:''; L.cp=L.job?(ji.cp?'Yes':'No'):''; L.wa=L.job?(ji.wa?'Yes':'No'):''; L.addr=L.job?(ji.addr||''):'';
+    L.siteMin=(fromJob?mins(L.pArrive,L.pLeave):0)+(toJob&&!isPre(L)?mins(L.dArrive,L.dLeave):0);
+  });
+  // End of day = end of the last load to End Time. Not charged to a job.
+  r.endOfDay=(E!=null&&prev!=null&&r.loads.length)?H(E-prev):null;
+  // Lunch / down time: one line, subtracted once. Nothing is adjusted to make the totals fit;
+  // if the lines don't add up to Total Hours, the timecard is flagged for the office to reconcile.
+  r.breakHours=(+r.lunch||0)+(+r.down||0);
+  const used=r.loads.reduce((a,L)=>a+(L.totalTime||0),0);
+  r.preGap=r.loads.reduce((a,L)=>a+(L.preGap||0),0);
+  r.timeSum=r2((r.startOfDay||0)+used+r.preGap+(r.endOfDay||0)-r.breakHours);
+  r.timeDiff=r.totalHours==null?null:r2(r.timeSum-r.totalHours);
+  r.timeCheck=r.totalHours==null?'':(Math.abs(r.timeDiff)<0.01?'OK':`Off by ${r.timeDiff>0?'+':''}${r.timeDiff.toFixed(2)} h - review / reconcile`);
+  /* Which job each load's time is charged to, and why (shown on the timecard so the office can check it):
+     - one job on the load -> all of it to that job
+     - job to job -> time up to leaving the first job (Pickup Leave) to that job; the drive and drop-off to the receiving job */
+  r.loads.forEach(L=>{
+    const tj=jobOf(L.to), fj=jobOf(L.from), t=L.totalTime||0, pl=nm(L.pLeave), pj=isPre(L)?jobOf(L.preJob):'';
+    if(isPre(L)){ L.alloc=[{job:pj,h:t}]; L.chargeReason=pj?`Pre-load at ${L.from||'?'} for job ${pj}: Start to End, all of it goes to ${pj}. Not counted in Total Loads.`:'Pre-load with no job number.'; }
+    else if(tj&&fj&&tj!==fj){
+      if(pl!=null&&L._from!=null){ const a=Math.min(t,Math.max(0,H(pl-L._from)));
+        L.alloc=[{job:fj,h:a},{job:tj,h:t-a}];
+        L.chargeReason=`Job to job: time up to leaving ${fj} (Pickup Leave ${fmt12(L.pLeave)}) goes to ${fj}; the drive and drop-off go to ${tj}.`; }
+      else { L.alloc=[{job:fj,h:0},{job:tj,h:t}]; L.chargeReason=`Job to job, but Pickup Leave is blank, so the whole load goes to the receiving job ${tj}.`; }
+    } else if(tj){ L.alloc=[{job:tj,h:t}]; L.chargeReason=fj===tj?`Hauled From and Hauled To are both ${tj}.`:`${tj} (Hauled To) is the only job on this load.`; }
+    else if(fj){ L.alloc=[{job:fj,h:t}]; L.chargeReason=`${fj} (Hauled From) is the only job on this load.`; }
+    else { L.alloc=[{job:'',h:t}]; L.chargeReason='No job number in Hauled From or Hauled To.'; }
+    L.chargedTo=L.alloc.map(x=>`${x.job||'(no job)'} ${x.h.toFixed(2)} h`).join(' + ');
+    if(L.alloc.length===2){ // job to job: the job columns show both jobs, first / receiving
+      const both=f=>L.alloc.map(x=>f(jobInfo(x.job))).join(' / ');
+      L.job=both(j=>j.num); L.jobName=both(j=>j.name||'?'); L.pm=both(j=>j.pm||'?'); L.cp=both(j=>j.cp?'Yes':'No'); L.wa=both(j=>j.wa?'Yes':'No'); }
+  });
+  r.bodReason='Start Time to the first load\'s Pickup Arrive. Not charged to a job.';
+  r.eodReason='End of the last load to End Time. Not charged to a job.';
+  r.preGapReason='From the end of the load before each pre-load to the pre-load Start Time (usually the drive to where the truck is loaded). Not charged to a job; the pre-load itself counts Start to End only.';
+  // Job numbers that are on neither the job list nor the inactive list: flag for the office (CP / Washington unknown)
+  r.unknownJobs=[...new Set(r.loads.flatMap(loadJobs).filter(j=>j&&!jobInfo(j).known))];
+  { const lunchMin=Math.round((+r.lunch||0)*60), eodMin=r.endOfDay==null?null:Math.round(r.endOfDay*60);
+    r.lunchCheck=(!lunchMin||eodMin==null||eodMin>=lunchMin)?'OK':`Only ${Math.max(0,eodMin)} min from the last load to End Time for a ${lunchMin} min lunch - review`; }
+  r.jobCheck=r.unknownJobs.length?`Not on the job list: ${r.unknownJobs.join(', ')} - check certified payroll / Washington`:'OK';
+  // Minutes on site per job: every visit counts (pickups and drop-offs), whichever job the load is charged to
+  const site=new Map(), longest=new Map(), addSite=(j,m)=>{ if(!j) return; site.set(j,(site.get(j)||0)+m); longest.set(j,Math.max(longest.get(j)||0,m)); };
+  r.loads.forEach(L=>{ if(!isPre(L)) addSite(jobOf(L.from),mins(L.pArrive,L.pLeave)); addSite(jobOf(L.to),mins(L.dArrive,L.dLeave)); }); // pre-loads don't affect CPR
+  // Certified payroll: the threshold is 120 minutes or more, totalled across ALL certified payroll sites for the day
+  r.cpDayMin=[...site.entries()].filter(([j])=>jobInfo(j).cp).reduce((a,[,m])=>a+m,0);
+  r.cpOver120=r.cpDayMin>=120?'Yes':'No';
+  /* CPR minutes per load: CPR rates apply only when the day's on-site total at CP sites is 120 minutes or more (120 counts).
+     Then only time ON CP sites counts; driving never counts as CPR (it's tracked as haul time for the job instead).
+     Under 120 nothing counts as CPR. Pre-loads never count. */
+  const qual=r.cpOver120==='Yes';
+  r.loads.forEach(L=>{ const fj=jobOf(L.from), tj=jobOf(L.to);
+    const fromCP=!isPre(L)&&!!fj&&jobInfo(fj).cp, toCP=!!tj&&jobInfo(tj).cp, pa=nm(L.pArrive), da=nm(L.dArrive), pl=nm(L.pLeave);
+    const onF=fromCP?mins(L.pArrive,L.pLeave):0, drvF=fromCP&&pa!=null&&L._from!=null?Math.max(0,pa-L._from):0;
+    const onT=toCP?mins(L.dArrive,L.dLeave):0, drvT=toCP&&da!=null?Math.max(0,da-(pl??L._from??da)):0;
+    L.cpOnSiteMin=onF+onT; L.cpDriveMin=drvF+drvT; // raw pieces; they count as CPR only once the day reaches 120
+    L.cprFromMin=qual?onF:0; L.cprToMin=qual?onT:0;
+    L.cprMin=L.cprFromMin+L.cprToMin; });
+  // truck switch: each truck has its own timecard; cards for the same day share a Day Group ID
+  r.truckSwitch=r.part>1?`Part ${r.part} of the day - switched from truck ${r.switchedFrom||'?'} at ${fmt12(r.switchAt)}${r.switchOut?`; switched again at ${fmt12(r.switchOut.at)}`:''}`
+    :(r.switchOut?`Part 1 of the day - switched trucks at ${fmt12(r.switchOut.at)}`:'');
+  r.dayGroupId=r.dayGroup||(r.switchOut?r.id:'');
+  r.cprHours=r2(H(r.loads.reduce((a,L)=>a+L.cprMin,0)));
+  /* Office flags (no pay math): CPR rates apply when the day reaches 120 CP minutes. Daily overtime is flagged only when
+     the driver touched a certified payroll job that day and worked over 8 hours; otherwise overtime is weekly (office). */
+  r.cpTouched=r.loads.some(L=>loadJobs(L).some(j=>j&&jobInfo(j).cp))?'Yes':'No';
+  r.cprFlag=r.cpOver120==='Yes'?`CPR rates apply - ${r.cprHours.toFixed(2)} CPR h (${r.cpDayMin} min on CP sites)`:'';
+  r.otFlag=(r.cpTouched==='Yes'&&r.totalHours!=null&&r.totalHours>8)?`Daily OT - ${r2(r.totalHours-8).toFixed(2)} h over 8 (CPR job today; ${r.cpDayMin} min on CP sites${r.cpOver120==='Yes'?'':', under 120 - no CPR rates'})`:'';
+  // Hours by job & cost code (load time only; beginning/end of day are not job time), with CPR hours per job
+  const g=new Map();
+  const grp=(job,cc)=>{ const k=(job||'?')+'|'+(cc||''); if(!g.has(k)){ const ji=jobInfo(job);
+      g.set(k,{job:job||'',jobName:job?ji.name:'',cp:job?(ji.cp?'Yes':'No'):'',wa:job?(ji.wa?'Yes':'No'):'',addr:job?(ji.addr||''):'',costCode:cc||'',hours:0,cprMin:0,onMin:0}); } return k; };
+  r.loads.forEach(L=>{ L.alloc.forEach(x=>{ g.get(grp(x.job,L.costCode)).hours+=x.h; });
+    const fj=jobOf(L.from), tj=jobOf(L.to);
+    // on-site time at the job this load's time is charged to; the rest of that job's hours is haul time (to/from the job, loading, pre-loads)
+    if(fj&&!isPre(L)&&L.alloc.some(x=>x.job===fj)) g.get(grp(fj,L.costCode)).onMin+=mins(L.pArrive,L.pLeave);
+    if(tj&&!isPre(L)&&L.alloc.some(x=>x.job===tj)) g.get(grp(tj,L.costCode)).onMin+=mins(L.dArrive,L.dLeave);
+    if(L.cprFromMin) g.get(grp(fj,L.costCode)).cprMin+=L.cprFromMin;
+    if(L.cprToMin) g.get(grp(tj,L.costCode)).cprMin+=L.cprToMin; });
+  r.jobHours=[...g.values()].map(o=>Object.assign(o,{onSiteHours:r2(H(o.onMin)),haulHours:r2(Math.max(0,o.hours-H(o.onMin))),hours:r2(o.hours),cprHours:r2(H(o.cprMin))}));
+  r.cpHours=r2(r.jobHours.filter(o=>o.cp==='Yes').reduce((a,o)=>a+o.hours,0));
+  r.jobHours.forEach(o=>{ o.daySiteMin=site.get(o.job)||0; o.longest=longest.get(o.job)||0; o.over120=o.cp==='Yes'?r.cpOver120:''; });
+}
+function mins0(a,b){ const x=toMin(a), y=toMin(b); return x!=null&&y!=null?((y-x)%1440+1440)%1440:0; }
+function fileNameFor(r){ return `Timecard_${r.date}_${safeName(r.driver)||'Driver'}_Truck${safeName(r.truck)}.xlsx`; }
+
+function openModal(build){ const s=$('#sheet'); s.innerHTML=''; build(s); $('#modal').classList.add('show'); s.scrollTop=0; }
+function closeModal(){ $('#modal').classList.remove('show'); }
+$('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') closeModal(); });
+
+function reviewTable(r){
+  const t=el('table',{class:'mini'}, el('tr',null,...['#','Material','From → To','Pick up / Drop','Ticket','Code'].map(h=>el('th',null,h))));
+  r.loads.forEach((L,i)=>t.append(el('tr',null, el('td',null,i+1), el('td',null,cargoText(L)), el('td',null,isPre(L)?`Pre-load at ${L.from} for ${jobOf(L.preJob)}`:`${L.from} → ${L.to}`),
+    el('td',null,`${fmtShort(L.pArrive)}–${fmtShort(L.pLeave)}`,el('br'),`${fmtShort(L.dArrive)}–${fmtShort(L.dLeave)}`), el('td',null,L.ticket||''), el('td',null,L.costCode||''))));
+  return t;
+}
+function summaryKV(r){
+  const kv=el('dl',{class:'kv'});
+  const add=(k,v)=>kv.append(el('dt',null,k),el('dd',null,v==null||v===''?'—':v));
+  add('Date',fmtDate(r.date)); add('Driver',r.empNo?`${r.driver} (#${r.empNo})`:r.driver); add('Truck / Trailer',`${r.truck||'—'} / ${r.trailer||'—'}`);
+  add('Hours',`${fmt12(r.start)} – ${fmt12(r.end)}, lunch ${fmtHrs(r.lunch)}, down ${fmtHrs(r.down)}`);
+  add('Total Hours', r.totalHours!=null?r.totalHours.toFixed(2):'—');
+  add('Mileage',`${r.begMiles||'—'} → ${r.endMiles||'—'} (${r.totalMiles??'—'} mi)`);
+  if(r.trailerMiles||r.waMiles) add('Trailer / WA Miles',`${r.trailerMiles||0} / ${r.waMiles||0}`);
+  add('Total Loads', r.totalLoads); if(r.preLoads) add('Pre-Loads', `${r.preLoads} (not counted in Total Loads)`); add('Injured today', r.injured);
+  return kv;
+}
+
+function openReview(){
+  if(!draft.checked){ draft.checked=true; save(); refreshIssues(); } // from now on, problems show on the loads as they're fixed
+  const v=validate(draft); const r=finalRecord(draft);
+  openModal(s=>{
+    s.append(el('button',{class:'linkbtn close',onclick:closeModal},'Close'), el('h3',null,'Review Timecard'));
+    // truck switch lives here: shown before any problems, since switching also sets the End Time and End Mileage
+    if(draft.switchOut) s.append(el('div',{class:'sendto'},`🔄 Switched trucks at ${fmt12(draft.switchOut.at)}. This timecard is saved up to the switch. Send it, and your ${nextCard()} timecard for today starts right after.`,
+      el('button',{class:'linkbtn',onclick:()=>{ cancelSwitch(); openReview(); }},'Cancel switch')));
+    else s.append(el('button',{type:'button',class:'btn ghost block',style:'margin-bottom:6px',onclick:openSwitch},`🔄 Switched trucks? Save & start ${nextCard()} timecard`),
+      el('div',{class:'hint',style:'margin:0 0 12px'},'Each truck gets its own timecard. This saves this one up to the time you switched, then starts another one for the same day.'));
+    if(v.errs.length||v.warns.length){
+      const ul=el('ul',{class:'msgs'}); v.errs.forEach(m=>ul.append(el('li',{class:'err'},'✖ '+m))); v.warns.forEach(m=>ul.append(el('li',{class:'warn'},'⚠ '+m))); s.append(ul);
+    }
+    if(v.outOfOrder) s.append(el('button',{class:'btn ghost block',style:'margin-bottom:12px',onclick:()=>{ sortLoads(); openReview(); }},'Sort loads by time'));
+    s.append(summaryKV(r));
+    if(r.loads.length) s.append(reviewTable(r));
+    if(v.errs.length){ s.append(el('button',{class:'btn ghost block',onclick:closeModal},'Go back and fix')); return; }
+    sendArea(s, r, true);
+  });
+}
+
+/* Office email addresses from the Settings tab: one or more (commas, semicolons, or several "Office Email" rows).
+   The share menu can attach the file but can't fill in To:, so Send copies the addresses for the driver to paste. */
+function officeEmails(){ return [...new Set(String((settings&&settings.officeEmail)||'').split(/[\s,;]+/).map(x=>x.trim()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))]; }
+function copyEmails(quiet){ const list=officeEmails(); if(!list.length) return; const txt=list.join(', ');
+  try{ (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{ if(!quiet) toast(list.length>1?`${list.length} addresses copied`:'Email address copied'); }).catch(()=>{ if(!quiet) toast(txt); }); }catch(e){} }
+function sendArea(s, r, isDraft){
+  const emails=officeEmails();
+  if(emails.length){
+    s.append(el('div',{class:'sendto'},el('span',null,emails.length>1?`Send to these ${emails.length} addresses:`:'Send to: '),
+      el('div',{style:'flex-basis:100%'},emails.map(a=>el('div',null,el('b',null,a)))),
+      el('button',{class:'linkbtn',onclick:()=>copyEmails(false)},emails.length>1?'Copy all':'Copy')));
+  }
+  const btn=el('button',{class:'btn primary block',disabled:true},'Preparing Excel file…');
+  const note=el('div',{class:'hint',style:'text-align:center;margin-top:8px'},emails.length
+    ?`Your phone's share menu will open. Choose your email app, then paste in the To: line (the address${emails.length>1?'es are':' is'} already copied).`
+    :'Your phone\'s share menu will open. Choose your email app and send it to the office.');
+  s.append(btn,note);
+  buildWorkbook(r).then(buf=>{
+    const file=new File([buf], fileNameFor(r), {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    btn.disabled=false; btn.textContent='📤 Send to Office';
+    btn.onclick=()=>shareFile(file, r, isDraft);
+  }).catch(e=>{ btn.textContent="Couldn't make the file"; note.textContent=String(e&&e.message||e); });
+}
+
+async function shareFile(file, r, isDraft){
+  const subject=`Timecard ${fmtDate(r.date)} - ${r.driver} - Truck ${r.truck}`;
+  const body=`${subject}\nTotal hours: ${r.totalHours}\nLoads: ${r.totalLoads}\nInjured: ${r.injured}`;
+  if(window.top!==window.self && !(navigator.canShare && navigator.canShare({files:[file]}))){ previewOutput(r, isDraft); return; }
+  copyEmails(true); // not awaited, so the share menu still opens from the same tap
+  let how='shared';
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title:subject, text:body}); }
+    catch(e){ if(e && e.name==='AbortError'){ toast('Not sent. Tap "Send to Office" when ready.'); return; } how='downloaded'; downloadFile(file); }
+  } else { how='downloaded'; downloadFile(file); }
+  markSent(r, how, isDraft);
+}
+function previewOutput(r, isDraft){
+  // Claude's preview blocks downloads and the share menu, so show what the office would get instead.
+  const day=dayValues(r).map((v,k)=>xShow(DAY_COLS[k],v)), loads=loadValues(r).map(row=>row.map((v,k)=>xShow(LOAD_COLS[k],v)));
+  const jobs=jobValues(r).map(row=>row.map((v,k)=>xShow(JOB_COLS[k],v)));
+  const tsv=[DAY_COLS.join('\t'), day.join('\t'), '', LOAD_COLS.join('\t'), ...loads.map(x=>x.join('\t')), '', JOB_COLS.join('\t'), ...jobs.map(x=>x.join('\t'))].join('\n');
+  openModal(s=>{
+    s.append(el('h3',null,'What the office receives'),
+      el('p',{class:'hint',style:'font-size:14px;margin:0 0 10px'},`This preview can't send files. On a real phone, the driver emails ${fileNameFor(r)}, an Excel file with five tabs: the paper-style Timecard, Timecard (Calc) with live formulas, Day, Loads and Job Hours. The last three hold these rows:`),
+      el('div',{class:'lbl'},'Day tab'), xTable(DAY_COLS,[day]), el('div',{class:'lbl',style:'margin-top:10px'},'Loads tab'), xTable(LOAD_COLS,loads),
+      el('div',{class:'lbl',style:'margin-top:10px'},'Job Hours tab'), xTable(JOB_COLS,jobValues(r).map(row=>row.map((v,k)=>xShow(JOB_COLS[k],v)))),
+      el('button',{class:'btn blue block',style:'margin-top:12px',onclick:()=>{ (navigator.clipboard?navigator.clipboard.writeText(tsv):Promise.reject()).then(()=>toast('Copied. Paste into Excel.')).catch(()=>toast("Couldn't copy here")); }},'Copy rows for Excel'),
+      el('button',{class:'btn ghost block',style:'margin-top:8px',onclick:()=>markSent(r,'preview',isDraft)},'Done'));
+  });
+}
+function xShow(col, v){
+  if(v==null) return '';
+  if(v instanceof Date){ const dt=`${v.getUTCMonth()+1}/${v.getUTCDate()}/${v.getUTCFullYear()}`; return col==='Created On'?`${dt} ${fmtMin(v.getUTCHours()*60+v.getUTCMinutes())}`:dt; }
+  if(/^(Start Time|End Time|Pickup|Drop)/.test(col) && typeof v==='number') return fmtMin(Math.round(v*1440));
+  return String(v);
+}
+function xTable(cols, rows){ return el('div',{style:'overflow-x:auto;border:1px solid var(--line);border-radius:8px'}, el('table',{class:'mini',style:'margin:0;white-space:nowrap'}, el('tr',null,cols.map(c=>el('th',null,c))), rows.map(r=>el('tr',null,r.map(v=>el('td',null,v)))))); }
+function downloadFile(file){
+  const a=el('a',{href:URL.createObjectURL(file),download:file.name}); document.body.append(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000);
+}
+/* ---------- truck switch: one timecard per truck ---------- */
+const ordinal=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th');
+const nextCard=()=>ordinal((draft.part||1)+1);
+function openSwitch(){
+  // state survives the time picker (which uses the same pop-up), so the dialog is redrawn after a time is picked
+  const st={at:draft.end||'', miles:draft.endMiles||'', lunchTaken:(+draft.lunch||0)>0?null:true, err:''};
+  const draw=()=>openModal(s=>{
+    const err=el('div',{class:'hint',style:'color:var(--bad);min-height:1.2em'},st.err);
+    const yes=el('button',{type:'button',class:'no'+(st.lunchTaken===true?' on':'')},'Yes'), no=el('button',{type:'button',class:'no'+(st.lunchTaken===false?' on':'')},'No');
+    const pick=v=>{ st.lunchTaken=v; yes.classList.toggle('on',v===true); no.classList.toggle('on',v===false); };
+    yes.onclick=()=>pick(true); no.onclick=()=>pick(false);
+    s.append(el('button',{class:'linkbtn close',onclick:closeModal},'Cancel'), el('h3',null,'Switching trucks'),
+      el('p',{class:'hint',style:'font-size:15px;margin:0 0 12px'},`This saves your timecard for truck ${draft.truck||'?'} up to the time you switched. After you send it, your ${nextCard()} timecard for today starts with your new truck.`),
+      field('What time did you switch?', makeTime(st.at,v=>{ st.at=v; st.err=''; draw(); },{label:'Switch time'})),
+      field(`Ending mileage on truck ${draft.truck||'?'}`, textIn(st.miles,v=>st.miles=v,{numeric:true,digits:true,id:'switchMiles'})),
+      (+draft.lunch||0)>0?field('Did you already take your lunch today?', el('div',{class:'yn'},yes,no)):null,
+      err,
+      el('button',{class:'btn primary block',onclick:()=>{
+        const bad=m=>{ st.err=m; err.textContent=m; };
+        if(!st.at) return bad('Set the time you switched.');
+        if(!st.miles) return bad('Enter the ending mileage for this truck.');
+        if(num(draft.begMiles)!=null && num(st.miles)<num(draft.begMiles)) return bad('Ending mileage is less than the beginning mileage.');
+        if(st.lunchTaken==null) return bad('Answer the lunch question.');
+        draft.switchOut={at:st.at, lunchTaken:st.lunchTaken, nextLunch:st.lunchTaken?0:(+draft.lunch||0), prevEnd:draft.end, prevEndMiles:draft.endMiles, prevLunch:draft.lunch};
+        draft.end=st.at; draft.endMiles=st.miles; if(!st.lunchTaken) draft.lunch=0; // lunch moves to the next truck's timecard
+        draft.part=draft.part||1; draft.dayGroup=draft.dayGroup||draft.id;
+        save(); closeModal(); render(); window.scrollTo(0,0); openReview();
+      }},`Save & start ${nextCard()} timecard`));
+  });
+  draw();
+}
+function cancelSwitch(){
+  const w=draft.switchOut; if(!w) return;
+  draft.end=w.prevEnd||''; draft.endMiles=w.prevEndMiles||''; draft.lunch=w.prevLunch??draft.lunch; delete draft.switchOut;
+  if((draft.part||1)===1){ delete draft.part; delete draft.dayGroup; }
+  save(); render(); toast('Truck switch cancelled');
+}
+function nextTruckDraft(r){
+  const d=newDraft();
+  Object.assign(d,{date:r.date, driver:r.driver, truck:'', begMiles:'', start:r.switchOut.at, end:'', lunch:r.switchOut.nextLunch||0, down:0,
+    part:(r.part||1)+1, dayGroup:r.dayGroup||r.id, switchedFrom:r.truck, switchAt:r.switchOut.at, initials:r.initials||d.initials, initialsTouched:!!r.initialsTouched});
+  return d;
+}
+function markSent(r, how, isDraft){
+  const h=history.find(x=>x.id===r.id);
+  if(h){ h.status='sent'; h.sentAt=new Date().toISOString(); h.how=how; }
+  else history.unshift(Object.assign({}, r, {status:'sent', sentAt:new Date().toISOString(), how}));
+  history=history.slice(0,20); store.set('tc_history',history);
+  if(isDraft){
+    const end=num(r.endMiles); if(r.truck && end!=null){ lastMiles[r.truck]=end; store.set('tc_lastMiles',lastMiles); }
+    draft=r.switchOut?nextTruckDraft(r):newDraft(); save(); openLoad=-1;
+  }
+  closeModal(); render(); window.scrollTo(0,0);
+  if(isDraft&&r.switchOut){ toast(`Truck ${r.truck} timecard ${how==='downloaded'?'downloaded':'sent'} ✓ Now pick your next truck.`, 4000); return; }
+  toast(how==='preview' ? 'Preview: timecard marked sent and a fresh one started.' : how==='downloaded' ? 'Excel file downloaded. Email it to the office.' : 'Timecard sent ✓ Starting a fresh one for next time.', 3500);
+}
+
+/* ---------- Excel file ---------- */
+const DAY_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Truck Type','Trailer No.','Drop Boxes','Start Time','End Time','Lunch (hrs)','Down Time (hrs)','Total Hours','Beginning-of-Day Time','End-of-Day Time','Before Pre-Loads (hrs)','Time Check','Job Check','Lunch Check','Truck Switch','Day Group','CP Minutes (all CP sites)','120+ CP Min (day)','CPR Hours','CP Job Today','CPR Flag','OT Flag','Beg. Mileage','End Mileage','Total Miles','Trailer Mileage','WA Mileage','Total Loads','Pre-Loads','Injured?','Employee Initial','Notes','Created On','Supervisor Initial'];
+const LOAD_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Trailer No.','Load #','Load Type','Material','Materials','Equipment','Equipment #s','Drop Box #','Hauled From','Pickup Arrive','Pickup Leave','Hauled To','Drop Arrive','Drop Leave','Ticket #','Cost Code','Cost Code Name','Notes','Job #','Job Name','PM','Certified Payroll','Washington','Minutes on Site','CPR Minutes','CP On-Site Min','CP Drive Min','Total Time (Office)','Charged To','Charge Reason'];
+const JOB_COLS = ['Timecard ID','Date','Driver','Employee #','Job #','Job Name','Address','Cost Code','Cost Code Name','Hours','On-Site Hours','Haul Hours (to/from)','CPR Hours','Certified Payroll','Washington','Minutes on Site (day)','Longest Visit (min)','Over 120 Min'];
+const toCell=L=>isPre(L)?`PRE-LOAD for ${preJobLabel(L)}`:L.to; // Hauled To column on the timecard tabs (no drop off on a pre-load)
+const r2h=x=>Math.round(x*10000)/10000;
+function xDate(iso){ if(!iso) return null; const [y,m,d]=iso.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)); }
+function xTime(t){ const m=toMin(t); return m==null?null:m/1440; }
+function xNum(v){ const n=num(v); return n==null?null:n; }
+function xLocal(iso){ const d=new Date(iso); return new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),d.getHours(),d.getMinutes())); }
+const FMT_DATE='m/d/yyyy', FMT_TIME='h:mm AM/PM';
+function ensureOffice(r){ if(!r.jobHours||r.jobHours.some(o=>o.onSiteHours==null)||r.preGap==null||r.lunchCheck==null||r.otFlag==null||r.cpOver120==null||r.timeCheck==null||r.cprHours==null||r.truckSwitch==null||r.loads.some(L=>!L.alloc)) officeTimes(r); return r; } // older saved timecards
+function dayValues(r){ ensureOffice(r);
+  return [r.id, xDate(r.date), r.driver, r.empNo||'', r.truck, truckType(r.truck), r.trailer, r.dropBoxes||'', xTime(r.start), xTime(r.end), +r.lunch||0, +r.down||0, r.totalHours, r.startOfDay??null, r.endOfDay??null, r.preGap?r2h(r.preGap):null, r.timeCheck||'', r.jobCheck||'', r.lunchCheck||'', r.truckSwitch||'', r.dayGroupId||'', r.cpDayMin??null, r.cpOver120||'', r.cprHours??null, r.cpTouched||'', r.cprFlag||'', r.otFlag||'',
+    xNum(r.begMiles), xNum(r.endMiles), r.totalMiles, xNum(r.trailerMiles), xNum(r.waMiles), r.totalLoads, r.preLoads??0, r.injured, r.initials, r.notes||'', xLocal(r.createdOn), ''];
+}
+function loadValues(r){ ensureOffice(r);
+  return r.loads.map((L,i)=>[r.id, xDate(r.date), r.driver, r.empNo||'', r.truck, hasTr(L)?(L.trailer||''):'', i+1, isPre(L)?'Pre-Load':'Haul', hasMat(L)?(L.material||''):'', hasMat(L)?'Yes':'No', hasEq(L)?'Yes':'No', eqNums(L).join(', '), hasBox(L)?(L.box||''):'', L.from, xTime(L.pArrive), xTime(L.pLeave), L.to, xTime(L.dArrive), xTime(L.dLeave),
+    L.ticket||'', L.costCode||'', ccInfo(L.costCode).name||'', L.notes||'', L.job||'', L.jobName||'', L.pm||'', L.cp||'', L.wa||'', L.siteMin??null, L.cprMin??null, L.cpOnSiteMin??null, L.cpDriveMin??null, L.totalTime??null, L.chargedTo||'', L.chargeReason||'']);
+}
+function jobValues(r){ ensureOffice(r);
+  return r.jobHours.map(o=>[r.id, xDate(r.date), r.driver, r.empNo||'', o.job||'(none)', o.jobName, o.addr||'', o.costCode, ccInfo(o.costCode).name||'', o.hours, o.onSiteHours??null, o.haulHours??null, o.cprHours??null, o.cp, o.wa||'', o.daySiteMin, o.longest, o.over120]);
+}
+function styleTable(ws, cols){
+  ws.columns = cols.map(h=>({header:h, key:h, width:Math.max(11, h.length+3)}));
+  const hr=ws.getRow(1); hr.font={bold:true,color:{argb:'FFFFFFFF'}}; hr.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F2A33'}};
+  hr.alignment={vertical:'middle',wrapText:true}; hr.height=30; ws.views=[{state:'frozen',ySplit:1}];
+  cols.forEach((h,i)=>{ const c=ws.getColumn(i+1);
+    if(h==='Date') c.numFmt=FMT_DATE; else if(h==='Created On') c.numFmt='m/d/yyyy h:mm AM/PM';
+    else if(/Time$|Arrive|Leave/.test(h) && !/Down|Total|End-of-Day|Beginning-of-Day/.test(h)) c.numFmt=FMT_TIME;
+    else if(/Hours|hrs\)|Total Time|Beginning-of-Day|End-of-Day/.test(h)) c.numFmt='0.00';
+    else if(/Ticket|Cost Code|Truck|Trailer No|Drop Box|Job #|Employee #/.test(h)) c.numFmt='@';
+  });
+}
+async function buildWorkbook(r){
+  if(typeof ExcelJS==='undefined') throw new Error('Excel library not loaded');
+  const wb=new ExcelJS.Workbook(); wb.creator='Truck Timecard app'; wb.created=new Date();
+  const ws=wb.addWorksheet('Timecard',{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}}});
+  ws.columns=[{width:5},{width:20},{width:24},{width:10},{width:10},{width:24},{width:10},{width:10},{width:13},{width:11},{width:11}];
+  ensureOffice(r);
+  const thin={style:'thin',color:{argb:'FF9AA5B1'}}; const box={top:thin,left:thin,bottom:thin,right:thin};
+  ws.mergeCells('A1:K1'); ws.getCell('A1').value=(settings&&settings.company)||'Daily Truck Timecard';
+  ws.getCell('A1').font={bold:true,size:16}; ws.getCell('A1').alignment={horizontal:'center'};
+  if(ensureOffice(r).truckSwitch){ ws.mergeCells('A3:K3'); ws.getCell('A3').value=`🔄 Truck switch: ${r.truckSwitch}`; ws.getCell('A3').alignment={horizontal:'center'}; ws.getCell('A3').font={bold:true,color:{argb:'FF2C6AA6'}}; }
+  ws.mergeCells('A2:K2'); ws.getCell('A2').value='Daily Truck Timecard'; ws.getCell('A2').alignment={horizontal:'center'}; ws.getCell('A2').font={size:12,color:{argb:'FF5D6977'}};
+  const left=[['Date',xDate(r.date),FMT_DATE],['Driver Name',r.empNo?`${r.driver} (#${r.empNo})`:r.driver],['Start Time',xTime(r.start),FMT_TIME],['End Time',xTime(r.end),FMT_TIME],['Lunch (hrs)',+r.lunch||0],['Down Time (hrs)',+r.down||0],['Total Hours',r.totalHours]];
+  const right=[['Truck No.',r.truck],['Trailer No.',r.trailer||''],['Beg. Mileage',xNum(r.begMiles)],['End Mileage',xNum(r.endMiles)],['Total Miles',r.totalMiles],['Trailer Mileage',xNum(r.trailerMiles)],['WA Mileage',xNum(r.waMiles)]];
+  left.forEach((p,i)=>{ const rw=4+i;
+    ws.getCell(rw,2).value=p[0]; ws.getCell(rw,2).font={bold:true};
+    ws.mergeCells(rw,3,rw,5); const c=ws.getCell(rw,3); c.value=p[1]; if(p[2]) c.numFmt=p[2]; c.alignment={horizontal:'left'}; c.border={bottom:thin};
+    const q=right[i]; ws.mergeCells(rw,6,rw,7); ws.getCell(rw,6).value=q[0]; ws.getCell(rw,6).font={bold:true};
+    ws.mergeCells(rw,8,rw,10); const d=ws.getCell(rw,8); d.value=q[1]; d.alignment={horizontal:'left'}; d.border={bottom:thin};
+  });
+  ws.getCell(10,3).font={bold:true,size:13};
+  const H=12, heads=['#','Material','Hauled From','Arrive','Leave','Hauled To','Arrive','Leave','Ticket #','Cost Code','Total Time'];
+  heads.forEach((h,i)=>{ const c=ws.getCell(H,i+1); c.value=h; c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F2A33'}}; c.border=box; c.alignment={horizontal:'center',vertical:'middle'}; });
+  const nRows=Math.max(r.loads.length, 5);
+  for(let i=0;i<nRows;i++){
+    const L=r.loads[i]; const rw=H+1+i;
+    const vals=L?[i+1,cardCargo(L),L.from,xTime(L.pArrive),xTime(L.pLeave),toCell(L),xTime(L.dArrive),xTime(L.dLeave),L.ticket||'',L.costCode||'',L.totalTime??'']:[i+1,'','','','','','','','','',''];
+    vals.forEach((v,k)=>{ const c=ws.getCell(rw,k+1); c.value=v===''?null:v; c.border=box; if([3,4,6,7].includes(k)) {c.numFmt=FMT_TIME; c.alignment={horizontal:'center'};} if(k===0||k===10) c.alignment={horizontal:'center'}; if(k===8||k===9) c.numFmt='@'; if(k===10){ c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF1F4'}}; c.numFmt='0.00'; } });
+  }
+  { // day-time lines under the loads: beginning of day, end of day, lunch / down, total and a check against Total Hours
+    const grey={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF1F4'}}; let er=H+nRows+1;
+    const dl=(label,val,bold)=>{ ws.mergeCells(er,6,er,10); const l=ws.getCell(er,6); l.value=label; l.alignment={horizontal:'right'}; l.font=bold?{bold:true}:{italic:true,color:{argb:'FF5D6977'}};
+      const c=ws.getCell(er,11); c.value=val; c.numFmt='0.00'; c.alignment={horizontal:'center'}; c.border=box; c.fill=grey; if(bold) c.font={bold:true}; er++; };
+    dl('Beginning of day (Start Time to first pickup) - not charged to a job', r.startOfDay??null);
+    dl('End of day (last load to End Time) - not charged to a job', r.endOfDay??null);
+    if(r.preGap) dl('Time before pre-loads (last load to pre-load Start) - not charged to a job', r.preGap);
+    dl('Lunch / down time', -(r.breakHours||0));
+    dl('Total (should equal Total Hours)', r.timeSum, true);
+    ws.mergeCells(er,2,er,11); const k=ws.getCell(er,2); k.alignment={horizontal:'right'};
+    k.value=r.timeCheck==='OK'?'✓ Adds up to Total Hours':`⚠ Time totals don't add up to Total Hours (${r.totalHours}): ${r.timeCheck}`;
+    k.font=r.timeCheck==='OK'?{color:{argb:'FF2E7D32'}}:{bold:true,color:{argb:'FFC62828'}};
+    if(r.jobCheck&&r.jobCheck!=='OK'){ er++; ws.mergeCells(er,2,er,11); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚠ ${r.jobCheck}`; u.font={bold:true,color:{argb:'FFC62828'}}; }
+    [r.cprFlag,r.otFlag].filter(Boolean).forEach(f=>{ er++; ws.mergeCells(er,2,er,11); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚑ ${f}`; u.font={bold:true,color:{argb:'FF6B4FA0'}}; });
+    if(r.lunchCheck&&r.lunchCheck!=='OK'){ er++; ws.mergeCells(er,2,er,11); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚠ Lunch check: ${r.lunchCheck}`; u.font={bold:true,color:{argb:'FFC62828'}}; } }
+  let rw=H+nRows+8;
+  const line=(label,val)=>{ ws.getCell(rw,2).value=label; ws.getCell(rw,2).font={bold:true}; ws.mergeCells(rw,3,rw,6); ws.getCell(rw,3).value=val; ws.getCell(rw,3).alignment={horizontal:'left',wrapText:true}; rw++; };
+  line('Total Loads', r.totalLoads);
+  if(r.preLoads) line('Pre-Loads (not in Total Loads)', r.preLoads);
+  line('Injured on the job?', r.injured);
+  if(r.injured==='Yes') ws.getCell(rw-1,3).font={bold:true,color:{argb:'FFC62828'}};
+  line('Employee Initial', r.initials||'');
+  line('Notes', r.notes||'');
+  line('Supervisor Initial', '');
+  rw++;
+  ws.getCell(rw,2).value="Driver's Signature"; ws.getCell(rw,2).font={bold:true};
+  if(r.signature && r.signature.startsWith('data:image/png')){
+    const id=wb.addImage({base64:r.signature, extension:'png'});
+    ws.addImage(id,{tl:{col:2,row:rw-1},ext:{width:260,height:70}});
+  }
+  // Hours by job & cost code, like the office writes at the bottom of the card
+  let jr=rw+5;
+  ['Job #','Job Name','','','Cost Code','Hours','Cert. Payroll','Min. on Site'].forEach((h,k)=>{ if(!h) return; const c=ws.getCell(jr,k+3); c.value=h; c.font={bold:true}; c.border={bottom:thin}; });
+  ws.mergeCells(jr,4,jr,6);
+  r.jobHours.forEach(o=>{ jr++; ws.getCell(jr,3).value=o.job||'(none)'; ws.getCell(jr,3).numFmt='@'; ws.mergeCells(jr,4,jr,6); ws.getCell(jr,4).value=o.jobName||'';
+    ws.getCell(jr,7).value=o.costCode; ws.getCell(jr,7).numFmt='@'; ws.getCell(jr,8).value=o.hours; ws.getCell(jr,8).numFmt='0.00'; ws.getCell(jr,9).value=o.cp; ws.getCell(jr,10).value=o.daySiteMin;
+    if(o.over120==='Yes'){ ws.getCell(jr,10).font={bold:true,color:{argb:'FFC62828'}}; ws.getCell(jr,11).value='Over 120'; ws.getCell(jr,11).font={bold:true,color:{argb:'FFC62828'}}; } });
+  [['Beginning of day (not charged to a job)',r.startOfDay],['End of day (not charged to a job)',r.endOfDay],['Time before pre-loads (not charged to a job)',r.preGap],['Lunch / down time (not charged to a job)',r.breakHours?-r.breakHours:null]].forEach(([t,v])=>{
+    if(!v) return; jr++; ws.mergeCells(jr,3,jr,7); ws.getCell(jr,3).value=t; ws.getCell(jr,3).font={italic:true}; ws.getCell(jr,8).value=v; ws.getCell(jr,8).numFmt='0.00'; });
+  ws.getCell(jr+2,2).value='Total Time and job hours are filled in by the app: time since the last load, in exact minutes shown as hours. Adjust as needed.';
+  ws.getCell(jr+2,2).font={size:9,italic:true,color:{argb:'FF8A94A0'}};
+  ws.getCell(jr+3,2).value=`Timecard ID: ${r.id} · Created ${new Date(r.createdOn).toLocaleString()}`; ws.getCell(jr+3,2).font={size:9,color:{argb:'FF8A94A0'}};
+
+  await buildCalcSheet(wb, r);
+  wb.calcProperties.fullCalcOnLoad = true; // Excel recalculates the Calc tab's formulas when the file opens
+  const day=wb.addWorksheet('Day'); styleTable(day, DAY_COLS); day.addRow(dayValues(r));
+  const lw=wb.addWorksheet('Loads'); styleTable(lw, LOAD_COLS); loadValues(r).forEach(v=>lw.addRow(v));
+  const jw=wb.addWorksheet('Job Hours'); styleTable(jw, JOB_COLS); jobValues(r).forEach(v=>jw.addRow(v));
+  return await wb.xlsx.writeBuffer();
+}
+
+/* Minutes at each place for the day (pickups at Hauled From + drop-offs at Hauled To), in order first visited. */
+function siteTotals(r){
+  const nm=normFor(r), m=new Map();
+  const add=(place,a,b)=>{ if(!place) return; const o=m.get(place)||{site:place,visits:0,min:0}; o.visits++;
+    const x=nm(a), y=nm(b); if(x!=null&&y!=null) o.min+=((y-x)%1440+1440)%1440; m.set(place,o); };
+  r.loads.forEach(L=>{ add(L.from,L.pArrive,L.pLeave); add(L.to,L.dArrive,L.dLeave); });
+  return [...m.values()];
+}
+/* ---------- "Timecard (Calc)" tab ----------
+   Same layout as the Timecard tab, but the totals are live Excel formulas, so the office can
+   correct a time and everything recalculates. New calculations (overtime, certified payroll
+   rates) get added here; the Timecard tab stays as the original. */
+async function buildCalcSheet(wb, r){
+  const ws=wb.addWorksheet('Timecard (Calc)',{properties:{tabColor:{argb:'FF2C6AA6'}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:r.loads.length>12?0:1,printArea:'A1:P200',margins:{left:.3,right:.3,top:.5,bottom:.5,header:.2,footer:.2}}});
+  /* Layout: A-P visible (P = CPR Min), Q a thin gap, R-AE hidden helper columns the formulas use.
+     Colors: green = safe to change (unlocked), gray = formula (locked), white = from the app (locked),
+     pink = job this load is charged to, purple = CPR / overtime flag, red = needs review.
+     The sheet is protected with no password (Review > Unprotect Sheet) so formulas can't be typed over by accident. */
+  const X={end:'R',j1:'S',h1:'T',j2:'U',h2:'V',cprF:'W',cprT:'X',fcp:'Y',tcp:'Z',fj:'AA',tj:'AB',gap:'AC',onF:'AD',onT:'AE'};
+  const widths=[5,27,40,10,10,40,10,10,11,11,9,9,11,10,24,8, 2, 9,9,7,9,7,7,7,6,6,9,9,8,8,8];
+  ws.columns=widths.map((w,i)=>({width:w, hidden:i>=17}));
+  const argb=a=>({type:'pattern',pattern:'solid',fgColor:{argb:a}});
+  const COL={input:'FFDDF3D6', inputHead:'FF2E6B30', formula:'FFE9EEF3', head:'FF1F2A33', band:'FF2C3E50', green:'FFF9D9E1', purple:'FF6B4FA0', red:'FFC62828', helperHead:'FF9AA5B1', note:'FF5D6977'};
+  const thin={style:'thin',color:{argb:'FF9AA5B1'}}, box={top:thin,left:thin,bottom:thin,right:thin};
+  const red={bold:true,color:{argb:COL.red}}, purple={bold:true,color:{argb:COL.purple}};
+  const edit=c=>{ c.fill=argb(COL.input); c.protection={locked:false}; return c; };            // green = safe to change
+  const F=(cell,formula,result,fmt)=>{ const c=ws.getCell(cell); c.value={formula, result:result??undefined}; if(fmt) c.numFmt=fmt; c.fill=argb(COL.formula); return c; };
+  const band=(row,text,c1=1,c2=16)=>{ ws.mergeCells(row,c1,row,c2); const c=ws.getCell(row,c1); c.value=text; c.font={bold:true,color:{argb:'FFFFFFFF'},size:11}; c.fill=argb(COL.band); c.alignment={vertical:'middle',indent:1}; ws.getRow(row).height=20; };
+
+  // ---- title ----
+  ws.mergeCells('A1:P1'); ws.getCell('A1').value=(settings&&settings.company)||'Daily Truck Timecard'; ws.getCell('A1').font={bold:true,size:16,color:{argb:'FFFFFFFF'}}; ws.getCell('A1').fill=argb(COL.band); ws.getCell('A1').alignment={horizontal:'center',vertical:'middle'}; ws.getRow(1).height=28;
+  ws.mergeCells('A2:P2'); ws.getCell('A2').value='Daily Truck Timecard – with calculations'; ws.getCell('A2').alignment={horizontal:'center'}; ws.getCell('A2').font={size:12,color:{argb:COL.note}};
+  if(r.truckSwitch){ ws.mergeCells('A3:P3'); ws.getCell('A3').value=`🔄 Truck switch: ${r.truckSwitch}`; ws.getCell('A3').alignment={horizontal:'center'}; ws.getCell('A3').font={bold:true,color:{argb:'FF2C6AA6'}}; }
+
+  // ---- header block (same cells as the Timecard tab): green = safe to change ----
+  const left=[['Date',xDate(r.date),FMT_DATE,0],['Driver Name',r.empNo?`${r.driver} (#${r.empNo})`:r.driver,null,0],['Start Time',xTime(r.start),FMT_TIME,1],['End Time',xTime(r.end),FMT_TIME,1],['Lunch (hrs)',+r.lunch||0,'0.00',1],['Down Time (hrs)',+r.down||0,'0.00',1],['Total Hours',null,null,0]];
+  const right=[['Truck No.',r.truck,0],['Trailer No.',r.trailer||'',0],['Beg. Mileage',xNum(r.begMiles),1],['End Mileage',xNum(r.endMiles),1],['Total Miles',null,0],['Trailer Mileage',xNum(r.trailerMiles),1],['WA Mileage',xNum(r.waMiles),1]];
+  left.forEach((p,i)=>{ const rw=4+i;
+    ws.getCell(rw,2).value=p[0]+(p[3]?' ✎':''); ws.getCell(rw,2).font={bold:true};
+    ws.mergeCells(rw,3,rw,5); const c=ws.getCell(rw,3); if(p[1]!=null) c.value=p[1]; if(p[2]) c.numFmt=p[2]; c.alignment={horizontal:'left'}; c.border=box; if(p[3]) edit(c);
+    const q=right[i]; ws.mergeCells(rw,6,rw,7); ws.getCell(rw,6).value=q[0]+(q[2]?' ✎':''); ws.getCell(rw,6).font={bold:true};
+    ws.mergeCells(rw,8,rw,10); const d=ws.getCell(rw,8); if(q[1]!=null) d.value=q[1]; d.alignment={horizontal:'left'}; d.border=box; if(q[2]) edit(d);
+  });
+  F('C10','IF(OR(C6="",C7=""),"",ROUND(MOD(C7-C6,1)*24-C8-C9,2))', r.totalHours,'0.00').font={bold:true,size:13};
+  F('H8','IF(OR(H6="",H7=""),"",H7-H6)', r.totalMiles);
+
+  // ---- legend (top right) ----
+  ws.mergeCells('L4:P4'); ws.getCell('L4').value='HOW TO READ THIS SHEET'; ws.getCell('L4').font={bold:true,color:{argb:'FFFFFFFF'}}; ws.getCell('L4').fill=argb(COL.band); ws.getCell('L4').alignment={indent:1};
+  [[COL.input,'✎','Green = safe to change: times, lunch, down time, mileage, ticket, material, notes. Totals update.'],
+   [COL.formula,'=','Gray = formula (locked). Don\'t type over.'],
+   ['FFFFFFFF','','White = from the app: driver, truck, places, job #, cost code. Fix in the app and resend.'],
+   [COL.green,'','Pink = the job this load\'s time is charged to.'],
+   ['FFFFFFFF','⚑','Purple ⚑ = CPR rates / daily overtime flag.  Red ⚠ = needs review.'],
+   ['FFFFFFFF','🔒','Sheet is protected (no password): Review > Unprotect Sheet to change anything else.']].forEach(([fill,mark,text],k)=>{
+    const rw=5+k, s=ws.getCell(rw,12); s.value=mark||null; s.fill=argb(fill); s.border=box; s.alignment={horizontal:'center',vertical:'middle'};
+    if(mark==='⚑') s.font=purple;
+    ws.mergeCells(rw,13,rw,16); const t=ws.getCell(rw,13); t.value=text; t.font={size:9}; t.alignment={wrapText:true,vertical:'middle'}; ws.getRow(rw).height=24; });
+
+  // ---- loads table ----
+  const H=12; band(11,'LOADS   (✎ green columns are safe to change; pink = the job each load is charged to)');
+  const heads=['#','Material ✎','Hauled From','Arrive ✎','Leave ✎','Hauled To','Arrive ✎','Leave ✎','Ticket # ✎','Cost Code','Job #','Cert. Payroll','Min. on Site','Total Time','Charged To','CPR Min',
+    '','Load End','Job 1','Hrs 1','Job 2','Hrs 2','CPR From','CPR To','From CP','To CP','From Job','To Job','Pre-Load Gap','On-Site From','On-Site To'];
+  heads.forEach((h,i)=>{ if(!h) return; const c=ws.getCell(H,i+1); c.value=h; const helper=i>=17, ed=h.includes('✎');
+    c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill=argb(helper?COL.helperHead:ed?COL.inputHead:COL.head); c.border=box; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; });
+  ws.getCell(11,18).value='HELPER COLUMNS – used by the formulas, don\'t edit (normally hidden)'; ws.getCell(11,18).font={italic:true,size:9,color:{argb:COL.note}};
+  ws.getRow(H).height=30;
+  const nRows=Math.max(r.loads.length,5), first=H+1, last=H+nRows;
+  const sites=siteTotals(r), bod=last+1, eod=last+2, gapR=last+3, brk=last+4, tot=last+5, chk=last+6, jck=last+7, rw0=last+10,
+    jrBand=rw0+11, jrHead=rw0+12, jobFirst=jrHead+1, jobLast=jrHead+r.jobHours.length, bodJ=jobLast+1, eodJ=jobLast+2, gapJ=jobLast+3, brkRow=jobLast+4, jobTot=jobLast+5,
+    siteBand=jobLast+7, siteHead=jobLast+8, siteFirst=siteHead+1, siteTotal=siteHead+sites.length+1,
+    cpBand=siteTotal+2, cpRow=siteTotal+3, cpHrsRow=cpRow+1, otRow=cpHrsRow+1;
+  const R=(k,rw)=>`${X[k]}${rw}`, rng=col=>`$${col}$${first}:$${col}$${last}`;
+  for(let i=0;i<nRows;i++){
+    const L=r.loads[i], rw=first+i;
+    const vals=L?[i+1,cardCargo(L),L.from,xTime(L.pArrive),xTime(L.pLeave),toCell(L),xTime(L.dArrive),xTime(L.dLeave),L.ticket||'',L.costCode||'',L.job||'',L.cp||'']:[i+1,'','','','','','','','','','',''];
+    vals.forEach((v,k)=>{ const c=ws.getCell(rw,k+1); c.value=v===''?null:v; c.border=box; if([3,4,6,7].includes(k)){ c.numFmt=FMT_TIME; c.alignment={horizontal:'center'}; } if(k===0||k===11) c.alignment={horizontal:'center'}; if(k>=8&&k<=10) c.numFmt='@';
+      if(L && [1,3,4,6,7,8].includes(k) && !(isPre(L)&&(k===6||k===7))) edit(c); });
+    if(L){ const jobs=L.alloc.filter(x=>x.job).map(x=>x.job);
+      [[3,L.from],[6,isPre(L)?L.preJob:L.to]].forEach(([col,txt])=>{ if(jobs.includes(jobOf(txt))&&L.alloc.find(x=>x.job===jobOf(txt)).h>0){ const c=ws.getCell(rw,col); c.fill=argb(COL.green); c.font={bold:true}; } });
+      if(isPre(L)) ws.getCell(rw,1).font={bold:true,color:{argb:COL.purple}}; }
+    const end=L?(()=>{ const t=L.dLeave||L.dArrive||L.pLeave||L.pArrive; return t?xTime(t):null; })():null;
+    // Load End helper: when the load finished (last time entered)
+    F(R('end',rw),`IF(COUNT(D${rw},E${rw},G${rw},H${rw})=0,"",IF(ISNUMBER(H${rw}),H${rw},IF(ISNUMBER(G${rw}),G${rw},IF(ISNUMBER(E${rw}),E${rw},D${rw}))))`, end, FMT_TIME);
+    const ft=`IF(ISNUMBER(D${rw}),D${rw},IF(ISNUMBER(E${rw}),E${rw},IF(ISNUMBER(G${rw}),G${rw},H${rw})))`;
+    const prevEnd=`$${X.end}$${H}:${X.end}${rw-1}`, base=`IF(COUNT(${prevEnd})=0,${ft},MAX(${prevEnd}))`;
+    const inJ=col=>`OR(AND(${R('j1',rw)}<>"",ISNUMBER(SEARCH(${R('j1',rw)},${col}${rw}))),AND(${R('j2',rw)}<>"",ISNUMBER(SEARCH(${R('j2',rw)},${col}${rw}))))`;
+    // M: minutes at the job site(s) on this load
+    F(`M${rw}`,`IF(AND(${R('j1',rw)}="",${R('j2',rw)}=""),"",ROUND(1440*(IF(AND(${inJ('C')},ISNUMBER(D${rw}),ISNUMBER(E${rw})),MOD(E${rw}-D${rw},1),0)+IF(AND(${inJ('F')},ISNUMBER(G${rw}),ISNUMBER(H${rw})),MOD(H${rw}-G${rw},1),0)),0))`, L&&L.alloc.some(x=>x.job)?L.siteMin:undefined).alignment={horizontal:'center'};
+    // N: Total Time = time since the previous load finished (load 1 from its own first time); a pre-load counts Start to End only
+    if(isPre(L)){
+      F(`N${rw}`,`IF(OR(NOT(ISNUMBER(D${rw})),NOT(ISNUMBER(E${rw}))),"",MOD(E${rw}-D${rw},1)*24)`, L.totalTime??undefined, '0.00').alignment={horizontal:'center'};
+      F(R('gap',rw),`IF(OR(NOT(ISNUMBER(D${rw})),COUNT(${prevEnd})=0),0,MOD(D${rw}-MAX(${prevEnd}),1)*24)`, L.preGap||0, '0.00');
+    } else F(`N${rw}`,`IF(${R('end',rw)}="","",MOD(${R('end',rw)}-${base},1)*24)`, L?L.totalTime:undefined, '0.00').alignment={horizontal:'center'};
+    ws.getCell(`N${rw}`).font={bold:true};
+    if(L){ const [a1,a2]=L.alloc;
+      // Job 1 / Hrs 1 (and Job 2 / Hrs 2 on a job-to-job load, split at Pickup Leave)
+      ws.getCell(R('j1',rw)).value=a1.job||null; ws.getCell(R('j1',rw)).numFmt='@';
+      if(a2){ ws.getCell(R('j2',rw)).value=a2.job; ws.getCell(R('j2',rw)).numFmt='@';
+        F(R('h1',rw),`IF(N${rw}="","",IF(ISNUMBER(E${rw}),MIN(N${rw},MAX(0,MOD(E${rw}-${base},1)*24)),0))`, a1.h, '0.00');
+        F(R('h2',rw),`IF(N${rw}="","",N${rw}-${R('h1',rw)})`, a2.h, '0.00'); }
+      else F(R('h1',rw),`IF(N${rw}="","",N${rw})`, a1.h, '0.00');
+      // O: Charged To, readable: "226762", or "226770 0.25 h + 226762 0.80 h" on a split load
+      F(`O${rw}`,`IF(${R('j1',rw)}="","(no job)",IF(${R('j2',rw)}="",${R('j1',rw)},${R('j1',rw)}&" "&TEXT(${R('h1',rw)},"0.00")&" h + "&${R('j2',rw)}&" "&TEXT(${R('h2',rw)},"0.00")&" h"))`, a2?`${a1.job||'(no job)'} ${a1.h.toFixed(2)} h + ${a2.job} ${a2.h.toFixed(2)} h`:(a1.job||'(no job)')).alignment={horizontal:'center'};
+      const fj=jobOf(L.from), tj=jobOf(L.to), fcp=!isPre(L)&&!!fj&&jobInfo(fj).cp, tcp=!!tj&&jobInfo(tj).cp;
+      ws.getCell(R('fcp',rw)).value=fcp?'Yes':'No'; ws.getCell(R('tcp',rw)).value=tcp?'Yes':'No';
+      ws.getCell(R('fj',rw)).value=fj||null; ws.getCell(R('tj',rw)).value=tj||null; ws.getCell(R('fj',rw)).numFmt='@'; ws.getCell(R('tj',rw)).numFmt='@';
+      const both=(a,b)=>`IF(AND(ISNUMBER(${a}${rw}),ISNUMBER(${b}${rw})),MOD(${b}${rw}-${a}${rw},1),0)`;
+      // CPR only when the day's CP minutes reach 120: then time ON the CP site only (no driving); otherwise 0. Pre-loads never count.
+      F(R('cprF',rw),`IF(OR(${R('fcp',rw)}<>"Yes",$H$${cpRow}<120),0,ROUND(1440*${both('D','E')},0))`, L.cprFromMin);
+      F(R('cprT',rw),`IF(OR(${R('tcp',rw)}<>"Yes",$H$${cpRow}<120),0,ROUND(1440*${both('G','H')},0))`, L.cprToMin);
+      // on-site minutes at the From / To job when this load's time is charged to it (On-Site vs Haul hours by job)
+      const chg=j=>!!j&&L.alloc.some(x=>x.job===j);
+      F(R('onF',rw), !isPre(L)&&chg(fj)?`ROUND(1440*${both('D','E')},0)`:'0', !isPre(L)&&chg(fj)?mins0(L.pArrive,L.pLeave):0);
+      F(R('onT',rw), !isPre(L)&&chg(tj)?`ROUND(1440*${both('G','H')},0)`:'0', !isPre(L)&&chg(tj)?mins0(L.dArrive,L.dLeave):0);
+      const p=F(`P${rw}`,`IF(AND(${R('fcp',rw)}<>"Yes",${R('tcp',rw)}<>"Yes"),"",${R('cprF',rw)}+${R('cprT',rw)})`, (fcp||tcp)?L.cprMin:''); p.alignment={horizontal:'center'}; if(L.cprMin) p.font=purple; }
+    ['M','N','O','P'].forEach(col=>{ const c=ws.getCell(`${col}${rw}`); c.border=box; if(!c.fill||!L) c.fill=argb(COL.formula); });
+  }
+  // ---- day-time lines (nothing is adjusted) ----
+  const ftFirst=`IF(ISNUMBER(D${first}),D${first},IF(ISNUMBER(E${first}),E${first},IF(ISNUMBER(G${first}),G${first},H${first})))`;
+  const dayLine=(row,label,formula,val,bold)=>{ ws.mergeCells(row,7,row,13); const l=ws.getCell(row,7); l.value=label; l.alignment={horizontal:'right'};
+    l.font=bold?{bold:true}:{italic:true,color:{argb:COL.note}}; const c=F(`N${row}`,formula,val,'0.00'); c.alignment={horizontal:'center'}; c.border=box; if(bold) c.font={bold:true}; };
+  dayLine(bod,'Beginning of day (Start Time to first pickup) - not charged to a job',`IF(OR(C6="",COUNT(D${first}:H${first})=0),"",MOD(${ftFirst}-C6,1)*24)`, r.startOfDay??undefined);
+  dayLine(eod,'End of day (last load to End Time) - not charged to a job',`IF(OR(C7="",COUNT(${X.end}${first}:${X.end}${last})=0),"",MOD(C7-MAX(${X.end}${first}:${X.end}${last}),1)*24)`, r.endOfDay??undefined);
+  dayLine(gapR,'Time before pre-loads (last load to pre-load Start) - not charged to a job',`SUM(${X.gap}${first}:${X.gap}${last})`, r.preGap||0);
+  dayLine(brk,'Lunch / down time',`-(C8+C9)`, -(r.breakHours||0));
+  dayLine(tot,'Total (should equal Total Hours)',`SUM(N${first}:N${brk})`, r.timeSum, true);
+  ws.mergeCells(chk,2,chk,16); const ck=ws.getCell(chk,2); ck.alignment={horizontal:'right'};
+  ck.value={formula:`IF(C10="","",IF(ABS(N${tot}-C10)<0.01,"✓ Adds up to Total Hours","⚠ Time totals don't add up: lines total "&TEXT(N${tot},"0.00")&" h but Total Hours is "&C10&" h (off by "&TEXT(N${tot}-C10,"+0.00;-0.00")&" h). Review / reconcile."))`,
+    result: r.timeCheck==='OK'?'✓ Adds up to Total Hours':(r.timeCheck?`⚠ Time totals don't add up: lines total ${r.timeSum.toFixed(2)} h but Total Hours is ${r.totalHours} h (off by ${r.timeDiff>0?'+':''}${(r.timeDiff||0).toFixed(2)} h). Review / reconcile.`:'')};
+  ck.font={bold:true,color:{argb:'FF2E7D32'}};
+  ws.addConditionalFormatting({ref:`B${chk}`, rules:[{type:'expression', priority:1, formulae:[`LEFT($B$${chk},1)="⚠"`], style:{font:{bold:true,color:{argb:COL.red}}, fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFDECEA'}}}}]});
+  ws.mergeCells(bod,2,eod,5); ws.getCell(bod,2).value='Pink Hauled From / Hauled To = the job this load\'s time is charged to. Reasons are under "How each load was charged" at the bottom.';
+  ws.getCell(bod,2).font={size:9,italic:true,color:{argb:'FFA8325E'}}; ws.getCell(bod,2).alignment={wrapText:true,vertical:'top'};
+  ws.mergeCells(jck,2,jck,16); const jk=ws.getCell(jck,2); jk.alignment={horizontal:'right'};
+  const warnLines=[r.jobCheck&&r.jobCheck!=='OK'?r.jobCheck:'', r.lunchCheck&&r.lunchCheck!=='OK'?`Lunch check: ${r.lunchCheck}`:''].filter(Boolean);
+  if(warnLines.length){ jk.value=warnLines.map(t=>`⚠ ${t}`).join('    '); jk.font=red; }
+  // ---- sign-off ----
+  band(rw0-1,'SIGN-OFF');
+  let rw=rw0;
+  const line=(label,set,editable)=>{ ws.getCell(rw,2).value=label+(editable?' ✎':''); ws.getCell(rw,2).font={bold:true}; ws.mergeCells(rw,3,rw,6); const c=ws.getCell(rw,3); set(c); c.alignment={horizontal:'left',wrapText:true}; c.border=box; if(editable) edit(c); rw++; };
+  line('Total Loads', c=>{ c.value={formula:`COUNTA(B${first}:B${last})-COUNTIF(F${first}:F${last},"PRE-LOAD*")`, result:r.totalLoads}; c.fill=argb(COL.formula); });
+  line('Pre-Loads (not in Total Loads)', c=>{ c.value={formula:`COUNTIF(F${first}:F${last},"PRE-LOAD*")`, result:r.preLoads||0}; c.fill=argb(COL.formula); });
+  line('Injured on the job?', c=>{ c.value=r.injured; if(r.injured==='Yes') c.font=red; });
+  line('Employee Initial', c=>c.value=r.initials||'');
+  line('Notes', c=>c.value=r.notes||'', true);
+  line('Supervisor Initial', c=>{}, true);
+  rw++;
+  ws.getCell(rw,2).value="Driver's Signature"; ws.getCell(rw,2).font={bold:true};
+  if(r.signature && r.signature.startsWith('data:image/png')){ const id=wb.addImage({base64:r.signature,extension:'png'}); ws.addImage(id,{tl:{col:2,row:rw-1},ext:{width:260,height:70}}); }
+  // ---- hours by job & cost code ----
+  band(jrBand,'HOURS BY JOB   (load time only; beginning/end of day and lunch are not charged to a job)');
+  let jr=jrHead;
+  ['Job #','Job Name','','','Cost Code','Hours','Cert. Payroll','Min. on Site','120+ CP?','Washington','CPR Hours','On-Site Hrs','Haul Hrs'].forEach((h,k)=>{ if(!h) return; const c=ws.getCell(jr,k+3); c.value=h; c.font={bold:true}; c.border={bottom:thin}; c.alignment={horizontal:'center',wrapText:true}; });
+  ws.mergeCells(jr,4,jr,6);
+  r.jobHours.forEach(o=>{ jr++;
+    const jobCrit=o.job?`C${jr}`:'""', ccCrit=`G${jr}`;
+    ws.getCell(jr,3).value=o.job||null; ws.getCell(jr,3).numFmt='@';
+    ws.mergeCells(jr,4,jr,6); ws.getCell(jr,4).value=o.job?(o.jobName||''):'(no job # on these loads)';
+    ws.getCell(jr,7).value=o.costCode||null; ws.getCell(jr,7).numFmt='@';
+    F(`H${jr}`,`SUMIFS(${rng(X.h1)},${rng(X.j1)},${jobCrit},${rng('J')},${ccCrit})+SUMIFS(${rng(X.h2)},${rng(X.j2)},${jobCrit},${rng('J')},${ccCrit})`, o.hours, '0.00').font={bold:true};
+    ws.getCell(jr,9).value=o.cp||null; ws.getCell(jr,9).alignment={horizontal:'center'};
+    F(`J${jr}`, o.job?`ROUND(1440*(SUMPRODUCT(ISNUMBER(SEARCH(C${jr},${rng('C')}))*ISNUMBER(${rng('D')})*ISNUMBER(${rng('E')})*MOD(${rng('E')}-${rng('D')},1))+SUMPRODUCT(ISNUMBER(SEARCH(C${jr},${rng('F')}))*ISNUMBER(${rng('G')})*ISNUMBER(${rng('H')})*MOD(${rng('H')}-${rng('G')},1))),0)`:'0', o.daySiteMin).alignment={horizontal:'center'};
+    F(`K${jr}`,`IF(AND(I${jr}="Yes",$H$${cpRow}>=120),"⚑ 120+","")`, o.over120==='Yes'?'⚑ 120+':'').font=purple;
+    ws.getCell(jr,12).value=o.wa||null; ws.getCell(jr,12).alignment={horizontal:'center'}; if(o.wa==='Yes') ws.getCell(jr,12).font={bold:true,color:{argb:'FF2C6AA6'}};
+    F(`M${jr}`, o.job?`(SUMIFS(${rng(X.cprF)},${rng(X.fj)},C${jr},${rng('J')},${ccCrit})+SUMIFS(${rng(X.cprT)},${rng(X.tj)},C${jr},${rng('J')},${ccCrit}))/60`:'0', o.cprHours, '0.00').font=o.cprHours?purple:{};
+    F(`N${jr}`, o.job?`(SUMIFS(${rng(X.onF)},${rng(X.fj)},C${jr},${rng('J')},${ccCrit})+SUMIFS(${rng(X.onT)},${rng(X.tj)},C${jr},${rng('J')},${ccCrit}))/60`:'0', o.onSiteHours, '0.00');
+    F(`O${jr}`, `MAX(0,H${jr}-N${jr})`, o.haulHours, '0.00');
+  });
+  [[bodJ,'Beginning of day (not charged to a job)',`N${bod}`,r.startOfDay],[eodJ,'End of day (not charged to a job)',`N${eod}`,r.endOfDay],[gapJ,'Time before pre-loads (not charged to a job)',`N${gapR}`,r.preGap||0],[brkRow,'Lunch / down time (not charged to a job)',`-(C8+C9)`,-(r.breakHours||0)]]
+    .forEach(([row,t,f,v])=>{ ws.mergeCells(row,3,row,7); ws.getCell(row,3).value=t; ws.getCell(row,3).font={italic:true,color:{argb:COL.note}}; F(`H${row}`,f,v??undefined,'0.00'); });
+  ws.mergeCells(jobTot,3,jobTot,7); ws.getCell(jobTot,3).value='Total (should equal Total Hours)'; ws.getCell(jobTot,3).font={bold:true};
+  F(`H${jobTot}`,`SUM(H${jobFirst}:H${brkRow})`, r.timeSum, '0.00').font={bold:true}; ws.getCell(`H${jobTot}`).border={top:thin};
+  ws.mergeCells(jobTot,9,jobTot,12); const jt=ws.getCell(jobTot,9);
+  jt.value={formula:`IF(C10="","",IF(ABS(H${jobTot}-C10)<0.01,"✓ = Total Hours","⚠ Doesn't match Total Hours - reconcile"))`, result:r.timeCheck==='OK'?'✓ = Total Hours':(r.timeCheck?"⚠ Doesn't match Total Hours - reconcile":'')};
+  jt.font={bold:true,color:{argb:r.timeCheck==='OK'?'FF2E7D32':COL.red}};
+  // ---- minutes by site ----
+  band(siteBand,'MINUTES BY SITE   (arrive to leave at each place, pickups and drop-offs added together)');
+  jr=siteHead;
+  ['Site','','','','Visits','Minutes','Hours','Cert. Payroll'].forEach((h,k)=>{ if(!h) return; const c=ws.getCell(jr,k+3); c.value=h; c.font={bold:true}; c.border={bottom:thin}; c.alignment={horizontal:'center'}; });
+  ws.mergeCells(jr,3,jr,6);
+  const legMin=(place,a,b)=>`SUMPRODUCT((${rng(place)}=C{R})*ISNUMBER(${rng(a)})*ISNUMBER(${rng(b)})*MOD(${rng(b)}-${rng(a)},1))`;
+  sites.forEach(o=>{ jr++;
+    ws.mergeCells(jr,3,jr,6); ws.getCell(jr,3).value=o.site;
+    F(`G${jr}`,`COUNTIF(${rng('C')},C${jr})+COUNTIF(${rng('F')},C${jr})`, o.visits).alignment={horizontal:'center'};
+    F(`H${jr}`,`ROUND(1440*(${legMin('C','D','E')}+${legMin('F','G','H')}),0)`.replace(/\{R\}/g,jr), o.min).alignment={horizontal:'center'};
+    F(`I${jr}`,`ROUND(H${jr}/60,2)`, Math.round(o.min/60*100)/100).alignment={horizontal:'center'};
+    const sj=jobOf(o.site); ws.getCell(jr,10).value=sj?(jobInfo(sj).cp?'Yes':'No'):null; ws.getCell(jr,10).alignment={horizontal:'center'};
+  });
+  jr=siteTotal;
+  const totMin=sites.reduce((a,o)=>a+o.min,0), sr=c=>sites.length?`${c}${siteFirst}:${c}${siteTotal-1}`:`${c}${siteTotal}:${c}${siteTotal}`;
+  ws.getCell(jr,3).value='Total'; ws.getCell(jr,3).font={bold:true};
+  [['G',sites.reduce((a,o)=>a+o.visits,0)],['H',totMin]].forEach(([c,v])=>{ F(`${c}${jr}`,sites.length?`SUM(${sr(c)})`:'0',v).font={bold:true}; ws.getCell(`${c}${jr}`).alignment={horizontal:'center'}; ws.getCell(`${c}${jr}`).border={top:thin}; });
+  F(`I${jr}`,`ROUND(H${jr}/60,2)`, Math.round(totMin/60*100)/100).font={bold:true}; ws.getCell(`I${jr}`).alignment={horizontal:'center'}; ws.getCell(`I${jr}`).border={top:thin};
+  // ---- certified payroll & overtime flags ----
+  band(cpBand,'CERTIFIED PAYROLL & OVERTIME FLAGS   (no pay math; flags for the office)');
+  ws.mergeCells(cpRow,3,cpRow,7); ws.getCell(cpRow,3).value='Minutes at certified payroll sites today (all CP sites)'; ws.getCell(cpRow,3).font={bold:true};
+  F(`H${cpRow}`, sites.length?`SUMIFS(${sr('H')},${sr('J')},"Yes")`:'0', r.cpDayMin).font={bold:true}; ws.getCell(`H${cpRow}`).alignment={horizontal:'center'};
+  ws.mergeCells(cpRow,9,cpRow,16);
+  F(`I${cpRow}`,`IF(H${cpRow}>=120,"⚑ 120+ : CPR rates apply (time on CP sites only)","Under 120 : no CPR today")`, r.cpOver120==='Yes'?'⚑ 120+ : CPR rates apply (time on CP sites only)':'Under 120 : no CPR today').font=r.cpOver120==='Yes'?purple:{bold:true};
+  ws.mergeCells(cpHrsRow,3,cpHrsRow,7); ws.getCell(cpHrsRow,3).value='CPR hours today (only when 120+: time on CP sites only)'; ws.getCell(cpHrsRow,3).font={bold:true};
+  F(`H${cpHrsRow}`, `SUM(P${first}:P${last})/60`, r.cprHours, '0.00').font=r.cprHours?purple:{bold:true}; ws.getCell(`H${cpHrsRow}`).alignment={horizontal:'center'};
+  ws.mergeCells(otRow,3,otRow,7); ws.getCell(otRow,3).value='Daily overtime (CPR job today and over 8 h)'; ws.getCell(otRow,3).font={bold:true};
+  F(`H${otRow}`,`IF(AND(COUNTIF(L${first}:L${last},"*Yes*")>0,N(C10)>8),C10-8,0)`, r.otFlag?Math.round((r.totalHours-8)*100)/100:0, '0.00').font=r.otFlag?purple:{bold:true}; ws.getCell(`H${otRow}`).alignment={horizontal:'center'};
+  ws.mergeCells(otRow,9,otRow,16);
+  F(`I${otRow}`,`IF(H${otRow}>0,"⚑ Daily OT: hours over 8 on a CPR job day ("&H${cpRow}&" min on CP sites)","No daily OT flag (weekly OT is done by the office)")`, r.otFlag?`⚑ Daily OT: hours over 8 on a CPR job day (${r.cpDayMin} min on CP sites)`:'No daily OT flag (weekly OT is done by the office)').font=r.otFlag?purple:{bold:true};
+  // ---- in words ----
+  jr=otRow+2; band(jr,'HOW EACH LOAD WAS CHARGED');
+  const say=(label,text,font)=>{ jr++; ws.getCell(jr,2).value=label; ws.getCell(jr,2).font={bold:true}; ws.mergeCells(jr,3,jr,16); const c=ws.getCell(jr,3); c.value=text; c.alignment={wrapText:true,vertical:'top'}; if(font) c.font=font; };
+  const h2=v=>v==null?'?':(+v).toFixed(2);
+  r.loads.forEach((L,i)=>say(`Load ${i+1}`, `${L.chargedTo}  —  ${L.chargeReason}${L.cprMin?`  CPR ${L.cprMin} min.`:''}${[jobOf(L.from),jobOf(L.to)].some(j=>j&&jobInfo(j).inactive)?'  (inactive job)':''}`));
+  if(r.loads.length){ say('Beginning of day', `${h2(r.startOfDay)} h  —  ${r.bodReason}`); say('End of day', `${h2(r.endOfDay)} h  —  ${r.eodReason}`); }
+  if(r.loads.some(isPre)) say('Before pre-loads', `${h2(r.preGap)} h  —  ${r.preGapReason}`);
+  say('Lunch / down', `${r.breakHours||0} h  —  Subtracted once from the day. Not placed in any load and not charged to any job; load times are left as they happened.`);
+  say('Time check', r.timeCheck==='OK'?`Beginning of day + loads${r.preGap?' + time before pre-loads':''} + end of day − lunch/down adds up to Total Hours.`
+      :`Beginning of day + loads + end of day − lunch/down = ${h2(r.timeSum)} h, but Total Hours is ${h2(r.totalHours)} h. No numbers were changed. Review / reconcile.`, r.timeCheck==='OK'?undefined:red);
+  say('Certified payroll', r.cpOver120==='Yes'
+      ? `⚑ CPR rates apply: ${r.cpDayMin} minutes on certified payroll sites today (120 or more), so time on those sites counts (driving doesn't). CPR hours: ${h2(r.cprHours)}.`
+      : `${r.cpDayMin} minutes on certified payroll sites today (under 120), so no CPR today.`, r.cpOver120==='Yes'?purple:undefined);
+  say('Overtime', r.otFlag?`⚑ ${r.otFlag}. Total Hours ${h2(r.totalHours)}.`:(r.cpTouched==='Yes'?`CPR job today but ${h2(r.totalHours)} h (8 or less): no daily OT.`:'No CPR job today: overtime is counted by the week (office).'), r.otFlag?purple:undefined);
+  if(r.jobCheck&&r.jobCheck!=='OK') say('Job check', `⚠ ${r.jobCheck}`, red);
+  if(r.lunchCheck&&r.lunchCheck!=='OK') say('Lunch check', `⚠ ${r.lunchCheck}. Lunch is taken at the end of the day, so it should fit between the last load and End Time.`, red);
+  if(r.truckSwitch) say('Truck switch', `${r.truckSwitch}. The other timecard for this day has the same Day Group ID (${r.dayGroupId}). The office Combine page checks the day's totals across both.`, {bold:true,color:{argb:'FF2C6AA6'}});
+  ws.getCell(jr+2,2).value='Green ✎ cells are safe to change: times, Start/End, lunch, down time, mileage, ticket, material, notes, supervisor initial. Everything gray recalculates. Places, job numbers and cost codes come from the app; change those in the app and resend, because the job totals are built from them. Total Time = time since the previous load finished (load 1 from its Pickup Arrive; a pre-load counts its Start to End only), exact minutes shown as hours, never adjusted. CPR Min = only when the day has 120+ minutes on CP sites: time on CP sites only, no driving (pre-loads never count). On-Site Hrs / Haul Hrs by job: on-site time at the job vs. the rest of its hours (driving to/from, loading, pre-loads). Charged To: a load with one job goes to that job; a job-to-job load is split at Pickup Leave (before = first job, drive and drop-off = receiving job). If the lines don\'t add up to Total Hours, the timecard is flagged, not adjusted.';
+  ws.getCell(jr+2,2).font={size:9,italic:true,color:{argb:'FF8A94A0'}};
+  ws.mergeCells(jr+2,2,jr+2,16); ws.getCell(jr+2,2).alignment={wrapText:true,vertical:'top'}; ws.getRow(jr+2).height=52;
+  ws.getCell(jr+3,2).value=`Timecard ID: ${r.id} · Created ${new Date(r.createdOn).toLocaleString()}`; ws.getCell(jr+3,2).font={size:9,color:{argb:'FF8A94A0'}};
+  // lock formulas and app values; green cells stay unlocked. No password: Review > Unprotect Sheet.
+  await ws.protect('', {selectLockedCells:true, selectUnlockedCells:true, formatColumns:true, formatRows:true, formatCells:false, insertRows:false, deleteRows:false});
+}
+
+/* ---------- menu ---------- */
+function openMenu(){
+  openModal(s=>{
+    s.append(el('button',{class:'linkbtn close',onclick:closeModal},'Close'), el('h3',null,'Menu'));
+    const p=profile||{};
+    let drv=p.driver||'', trk=p.truck||'', trl=p.trailer||'';
+    const prof=el('div',{class:'stack'},
+      field('Your name', makePick('drivers',drv,v=>drv=v,{noun:'your name'})),
+      row(field('Usual truck', makePick('trucks',trk,v=>trk=v,{noun:'truck #',numeric:true,label:truckLabel})), field('Usual trailer', makePick('trailers',trl,v=>trl=v,{noun:'trailer #',numeric:true}))),
+      el('button',{class:'btn ghost block',onclick:()=>{ if(!drv){ toast('Pick your name'); return; } profile={driver:drv,truck:trk,trailer:trl}; store.set('tc_profile',profile); toast('Saved. Used for new timecards.'); }},'Save my defaults'));
+    s.append(el('div',{class:'lbl'},'My defaults'), prof);
+    s.append(el('div',{class:'lbl',style:'margin-top:16px'},'Recent timecards'));
+    const ul=el('ul',{class:'hist'});
+    if(!history.length) ul.append(el('li',null,el('div',null,el('small',null,'None yet'))));
+    history.forEach(h=>ul.append(el('li',null,
+      el('div',null, `${fmtDate(h.date)} · Truck ${h.truck}`, el('small',null,`${h.totalHours??'—'} hrs · ${h.totalLoads} loads${h.sentAt?' · '+(h.how==='downloaded'?'downloaded ':'shared ')+new Date(h.sentAt).toLocaleString([], {month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}):''}`)),
+      el('span',{class:'tag '+(h.status==='sent'?'sent':'notsent')}, h.status==='sent'?'Sent':'Not sent'),
+      el('button',{class:'linkbtn',onclick:()=>resend(h)},'Send again'))));
+    s.append(ul);
+    s.append(el('div',{class:'stack',style:'margin-top:8px'},
+      el('button',{class:'btn ghost block',onclick:()=>refreshLists(true)},'↻ Update dropdown lists'),
+      el('button',{class:'btn danger block',onclick:e=>{
+        const b=e.target; if(b.dataset.armed){ draft=newDraft(); save(); openLoad=-1; closeModal(); render(); toast('Started a new blank timecard'); return; }
+        b.dataset.armed='1'; b.textContent='Tap again — this erases today\'s unsent entries'; setTimeout(()=>{ delete b.dataset.armed; b.textContent='Start a new blank timecard'; },3500);
+      }},'Start a new blank timecard')));
+    s.append(el('div',{class:'hint',style:'text-align:center;margin-top:10px'},`Version ${APP_VERSION}`));
+  });
+}
+function resend(h){
+  openModal(s=>{
+    s.append(el('button',{class:'linkbtn close',onclick:closeModal},'Close'), el('h3',null,'Send Again'), summaryKV(h));
+    sendArea(s, h, false);
+  });
+}
+
+/* ---------- start ---------- */
+$('#menuBtn').addEventListener('click',()=>{ if(profile && codeOk()) openMenu(); });
+$('#reviewBtn').addEventListener('click',openReview);
+render();
+refreshLists(false);
+if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+if(navigator.storage && navigator.storage.persist){ navigator.storage.persist().catch(()=>{}); }
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combine Timecards (Office)</title>
+<meta name="claude:search" content="An office page that merges truck drivers' daily timecard Excel files into one combined workbook or CSV. Drop many files at once, see a summary table of hours, loads and injury reports, then download.">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root{--bg:#eceff2;--card:#fff;--ink:#18212b;--muted:#5d6977;--line:#d5dbe1;--brand:#1f2a33;--accent:#e07a1f;--blue:#2c6aa6;--bad:#c62828;--ok:#2e7d32}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--brand);color:#fff;padding:16px 24px}
+  header h1{margin:0;font-size:22px}
+  header p{margin:4px 0 0;opacity:.8;font-size:14px}
+  main{max-width:1200px;margin:0 auto;padding:20px}
+  .card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .drop{border:2.5px dashed #b6c0ca;border-radius:14px;padding:36px 20px;text-align:center;background:#f8fafb;cursor:pointer}
+  .drop.over{border-color:var(--accent);background:#fff8f1}
+  .drop b{font-size:19px;display:block;margin-bottom:6px}
+  .drop span{color:var(--muted)}
+  .btns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .btn{border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.ghost{background:#e4e9ee}
+  .btn:disabled{opacity:.4;cursor:default}
+  .stats{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:14px}
+  .stats div{font-size:13px;color:var(--muted)}
+  .stats b{display:block;font-size:24px;color:var(--ink)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+  th{background:#f1f4f7;color:var(--muted);font-weight:600;position:sticky;top:0}
+  td.num,th.num{text-align:right}
+  tr.injured td{background:#fdecea}
+  tr.split td{background:#fff4e0}
+  .review{background:#fdecea;border:1px solid #f1aaa4;color:#8e1c1c;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:14px}
+  .review ul{margin:6px 0 0;padding-left:20px}
+  .scroll{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:10px}
+  .msgs{list-style:none;padding:0;margin:12px 0 0}
+  .msgs li{padding:8px 12px;border-radius:8px;margin-bottom:6px;font-size:14px;background:#fff4e0;color:#7a4500}
+  .msgs li.bad{background:#fdecea;color:#8e1c1c}
+  .muted{color:var(--muted);font-size:14px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Combine Driver Timecards</h1>
+  <p>For the office. Files stay on this computer. Nothing is uploaded.</p>
+</header>
+<main>
+  <div class="card">
+    <div class="drop" id="drop">
+      <b>Drop the drivers' timecard Excel files here</b>
+      <span>or click to choose them. You can pick many at once (for example, a whole week).</span>
+      <input type="file" id="pick" accept=".xlsx" multiple hidden>
+    </div>
+    <ul class="msgs" id="msgs"></ul>
+  </div>
+
+  <div class="card hidden" id="results">
+    <div class="stats" id="stats"></div>
+    <div class="review hidden" id="review"></div>
+    <div class="btns" style="margin-bottom:14px">
+      <button class="btn primary" id="dlXlsx">⬇ Download combined Excel</button>
+      <button class="btn ghost" id="dlCsvDay">Timecards CSV</button>
+      <button class="btn ghost" id="dlCsvLoads">Loads CSV</button>
+      <button class="btn ghost" id="dlCsvJobs">Job Hours CSV</button>
+      <span style="flex:1"></span>
+      <button class="btn ghost" id="clear">Clear and start over</button>
+    </div>
+    <div class="scroll"><table id="tbl"></table></div>
+    <p class="muted">Rows in red: the driver answered "Yes" to being injured on the job. Orange rows marked "Split Day: Review" mean a driver sent more than one timecard for the same day (usually a truck switch): someone should look at those days, and the combined workbook has a Split Days tab with the day's totals. Purple CPR Flag / OT Flag: certified payroll rates apply that day (120+ minutes on CP sites), or daily overtime (a CPR job that day and over 8 hours; otherwise overtime is weekly). A red Lunch Check means the time from the last load to End Time is shorter than the lunch entered (lunch is taken at the end of the day). A red Time Check means that day's time lines (beginning of day, loads, end of day, lunch/down) don't add up to Total Hours and should be reconciled. The combined workbook also has Job Hours and Hours by Job tabs (hours by job and cost code, certified payroll and minutes on site).</p>
+  </div>
+</main>
+<script src="exceljs.min.js"></script>
+<script>
+"use strict";
+const DAY_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Truck Type','Trailer No.','Drop Boxes','Start Time','End Time','Lunch (hrs)','Down Time (hrs)','Total Hours','Beginning-of-Day Time','End-of-Day Time','Before Pre-Loads (hrs)','Time Check','Job Check','Lunch Check','Truck Switch','Day Group','CP Minutes (all CP sites)','120+ CP Min (day)','CPR Hours','CP Job Today','CPR Flag','OT Flag','Beg. Mileage','End Mileage','Total Miles','Trailer Mileage','WA Mileage','Total Loads','Pre-Loads','Injured?','Employee Initial','Notes','Created On','Supervisor Initial'];
+const LOAD_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Trailer No.','Load #','Load Type','Material','Materials','Equipment','Equipment #s','Drop Box #','Hauled From','Pickup Arrive','Pickup Leave','Hauled To','Drop Arrive','Drop Leave','Ticket #','Cost Code','Cost Code Name','Notes','Job #','Job Name','PM','Certified Payroll','Washington','Minutes on Site','CPR Minutes','CP On-Site Min','CP Drive Min','Total Time (Office)','Charged To','Charge Reason'];
+const JOB_COLS = ['Timecard ID','Date','Driver','Employee #','Job #','Job Name','Address','Cost Code','Cost Code Name','Hours','On-Site Hours','Haul Hours (to/from)','CPR Hours','Certified Payroll','Washington','Minutes on Site (day)','Longest Visit (min)','Over 120 Min'];
+const TIME_COLS = new Set(['Start Time','End Time','Pickup Arrive','Pickup Leave','Drop Arrive','Drop Leave']);
+const TEXT_COLS = new Set(['Truck No.','Trailer No.','Drop Box #','Drop Boxes','Ticket #','Cost Code','Job #','Employee #']);
+const EXCEL_EPOCH = Date.UTC(1899,11,30);
+
+const days = new Map();   // Timecard ID -> {row, file}
+const loads = new Map();  // Timecard ID -> [rows]
+const jobs = new Map();   // Timecard ID -> [job hour rows]
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2,'0');
+
+function norm(v){
+  if(v==null) return null;
+  if(v instanceof Date){
+    if(v.getUTCFullYear() < 1901) return (v.getTime()-EXCEL_EPOCH)/86400000; // time-only cell
+    return v;
+  }
+  if(typeof v==='object'){
+    if(v.richText) return v.richText.map(r=>r.text).join('');
+    if('result' in v) return norm(v.result);
+    if(v.text) return v.text;
+    return null;
+  }
+  return v;
+}
+function readTable(ws){
+  const heads=[]; ws.getRow(1).eachCell((c,i)=>heads[i]=String(norm(c.value)||'').trim());
+  const rows=[];
+  ws.eachRow((row,r)=>{ if(r===1) return; const o={}; let any=false;
+    heads.forEach((h,i)=>{ if(!h) return; const v=norm(row.getCell(i).value); if(v!==null&&v!=='') any=true; o[h]=v; });
+    if(any) rows.push(o); });
+  return rows;
+}
+function fmtDate(d){ return d instanceof Date ? `${d.getUTCMonth()+1}/${d.getUTCDate()}/${d.getUTCFullYear()}` : (d??''); }
+function fmtDateTime(d){ return d instanceof Date ? `${fmtDate(d)} ${fmtTime(((d.getTime()-EXCEL_EPOCH)/86400000)%1)}` : (d??''); }
+function fmtTime(f){ if(typeof f!=='number') return f??''; let m=Math.round(f*1440)%1440, h=Math.floor(m/60), mm=m%60; const ap=h>=12?'PM':'AM'; h=h%12||12; return `${h}:${pad(mm)} ${ap}`; }
+function show(col, v){ if(TIME_COLS.has(col)) return fmtTime(v); if(col==='Date') return fmtDate(v); if(col==='Created On') return fmtDateTime(v); return v??''; }
+
+async function addFiles(files){
+  const msgs=$('#msgs');
+  for(const f of files){
+    if(!/\.xlsx$/i.test(f.name)){ msg(`${f.name}: not an Excel (.xlsx) file — skipped`,true); continue; }
+    try{
+      const wb=new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
+      const dws=wb.getWorksheet('Day')||wb.getWorksheet('Timecards'), lws=wb.getWorksheet('Loads'), jws=wb.getWorksheet('Job Hours');
+      if(!dws){ msg(`${f.name}: doesn't look like a timecard file (no "Day" sheet) — skipped`,true); continue; }
+      const drows=readTable(dws), lrows=lws?readTable(lws):[], jrows=jws?readTable(jws):[];
+      let added=0, dup=0;
+      for(const d of drows){
+        const id=d['Timecard ID']; if(!id) continue;
+        const prev=days.get(id);
+        if(prev){ dup++; const newer=(d['Created On']||0) >= (prev.row['Created On']||0); if(!newer) continue; }
+        days.set(id,{row:d,file:f.name}); loads.set(id, lrows.filter(l=>l['Timecard ID']===id)); jobs.set(id, jrows.filter(l=>l['Timecard ID']===id)); added++;
+      }
+      if(dup) msg(`${f.name}: ${dup} timecard(s) were already added — kept the newest copy`);
+    }catch(e){ msg(`${f.name}: couldn't read this file (${e.message})`,true); }
+  }
+  refresh();
+}
+function msg(t,bad){ const li=document.createElement('li'); li.textContent=t; if(bad) li.className='bad'; $('#msgs').append(li); }
+
+function sorted(){
+  return [...days.values()].sort((a,b)=>{
+    const da=a.row.Date instanceof Date?a.row.Date.getTime():0, db=b.row.Date instanceof Date?b.row.Date.getTime():0;
+    return da-db || String(a.row.Driver).localeCompare(String(b.row.Driver));
+  });
+}
+function allLoads(){ return sorted().flatMap(d=>loads.get(d.row['Timecard ID'])||[]); }
+function allJobs(){ return sorted().flatMap(d=>jobs.get(d.row['Timecard ID'])||[]); }
+function dateRange(){ const ds=sorted().map(d=>d.row.Date).filter(d=>d instanceof Date); if(!ds.length) return null; return [ds[0], ds[ds.length-1]]; }
+function iso(d){ return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`; }
+
+/* Split days: a driver with more than one timecard on the same date (truck switch, or a second card).
+   Each card only sees its own times, so the day is checked here: total hours, overlapping times between cards,
+   and the certified payroll 120-minute threshold across all of the day's cards. Every split day is flagged for review. */
+function splitDays(){
+  const g=new Map();
+  sorted().forEach(d=>{ const dt=d.row.Date instanceof Date?iso(d.row.Date):String(d.row.Date||''); const k=(d.row.Driver||'')+'|'+dt;
+    if(!g.has(k)) g.set(k,[]); g.get(k).push(d); });
+  const out=[];
+  g.forEach((cards,k)=>{ if(cards.length<2) return;
+    cards.sort((a,b)=>(+a.row['Start Time']||0)-(+b.row['Start Time']||0));
+    const notes=[`${cards.length} timecards for this day - put eyes on it.`];
+    let overlap=false;
+    for(let i=1;i<cards.length;i++){ const pe=+cards[i-1].row['End Time'], ns=+cards[i].row['Start Time'];
+      if(!isNaN(pe)&&!isNaN(ns)&&ns<pe-1e-6){ overlap=true; notes.push(`Times overlap: card ${i+1} starts at ${fmtTime(ns)}, before card ${i} ends (${fmtTime(pe)}).`); } }
+    const cpMin=cards.reduce((s,d)=>s+(+d.row['CP Minutes (all CP sites)']||0),0), combined120=cpMin>=120;
+    const under=cards.filter(d=>(+d.row['CP Minutes (all CP sites)']||0)<120).length;
+    const dayLoads=cards.flatMap(d=>loads.get(d.row['Timecard ID'])||[]);
+    const canRecalc=dayLoads.length>0&&dayLoads.every(l=>l['CP On-Site Min']!=null&&l['CP On-Site Min']!=='');
+    const cprCards=cards.reduce((s,d)=>s+(+d.row['CPR Hours']||0),0);
+    // CPR only when the day reaches 120 CP minutes (all cards together): then time on CP sites only (no driving)
+    const cprDay=canRecalc?(combined120?dayLoads.reduce((s,l)=>s+(+l['CP On-Site Min']||0),0)/60:0):null;
+    if(combined120&&under) notes.push(`Certified payroll minutes reach 120 only when the cards are added together (${cpMin} min). CPR rates apply on every card for this day.`);
+    const dayHours=cards.reduce((s,d)=>s+(+d.row['Total Hours']||0),0), cpJob=cards.some(d=>d.row['CP Job Today']==='Yes');
+    const dayOT=cpJob&&dayHours>8?Math.round((dayHours-8)*100)/100:0;
+    if(dayOT) notes.push(`Daily overtime: ${dayHours.toFixed(2)} h across the cards with a CPR job today = ${dayOT.toFixed(2)} h over 8.`);
+    if(cprDay!=null&&Math.abs(cprDay-cprCards)>0.005) notes.push(`CPR hours for the day should be ${cprDay.toFixed(2)}; the cards add up to ${cprCards.toFixed(2)}.`);
+    if(cprDay==null&&cpMin>0) notes.push('Older file: CPR hours could not be re-checked across the cards.');
+    const switches=cards.map(d=>d.row['Truck Switch']).filter(Boolean);
+    if(!switches.length) notes.push('No truck switch was recorded on these cards (submitted separately).');
+    out.push({key:k, driver:cards[0].row.Driver, date:cards[0].row.Date, cards, ids:new Set(cards.map(d=>d.row['Timecard ID'])),
+      trucks:cards.map(d=>d.row['Truck No.']).join(' → '), ranges:cards.map(d=>`${fmtTime(d.row['Start Time'])}–${fmtTime(d.row['End Time'])}`).join(', '),
+      hours:Math.round(cards.reduce((s,d)=>s+(+d.row['Total Hours']||0),0)*100)/100,
+      breaks:Math.round(cards.reduce((s,d)=>s+(+d.row['Lunch (hrs)']||0)+(+d.row['Down Time (hrs)']||0),0)*100)/100,
+      overlap, cpMin, combined120, dayOT, cprCards:Math.round(cprCards*100)/100, cprDay:cprDay==null?null:Math.round(cprDay*100)/100, notes});
+  });
+  return out;
+}
+function splitFor(id){ return splitDays().find(s=>s.ids.has(id)); }
+
+function refresh(){
+  const list=sorted();
+  $('#results').classList.toggle('hidden', !list.length);
+  if(!list.length) return;
+  const hrs=list.reduce((s,d)=>s+(+d.row['Total Hours']||0),0);
+  const nLoads=list.reduce((s,d)=>s+(+d.row['Total Loads']||0),0);
+  const drivers=new Set(list.map(d=>d.row.Driver)).size;
+  const inj=list.filter(d=>d.row['Injured?']==='Yes').length;
+  const r=dateRange();
+  $('#stats').innerHTML='';
+  const splits=splitDays();
+  [['Timecards',list.length],['Drivers',drivers],['Total hours',hrs.toFixed(2)],['Loads',nLoads],['Dates',r?(fmtDate(r[0])+(iso(r[0])!==iso(r[1])?' – '+fmtDate(r[1]):'')):'—'],['Injury reports',inj],['Split days',splits.length],['CPR days',list.filter(d=>d.row['CPR Flag']).length],['Daily OT flags',list.filter(d=>d.row['OT Flag']).length]]
+    .forEach(([k,v])=>{ const d=document.createElement('div'); d.innerHTML=`<b>${v}</b>`; d.append(k); if((k==='Injury reports'&&inj)||(k==='Split days'&&splits.length)) d.querySelector('b').style.color='var(--bad)'; $('#stats').append(d); });
+  const rv=$('#review'); rv.innerHTML=''; rv.classList.toggle('hidden',!splits.length);
+  if(splits.length){ const h=document.createElement('b'); h.textContent=`⚠ Needs review: ${splits.length} split day${splits.length>1?'s':''} (a driver with more than one timecard on the same day)`; rv.append(h);
+    const ul=document.createElement('ul'); splits.forEach(sp=>{ const li=document.createElement('li');
+      li.textContent=`${sp.driver}, ${fmtDate(sp.date)}: trucks ${sp.trucks} (${sp.ranges}), ${sp.hours} h total. ${sp.notes.join(' ')}`; ul.append(li); }); rv.append(ul); }
+  const cols=[['Date'],['Driver'],['Truck No.'],['Start Time'],['End Time'],['Total Hours','num'],['Total Miles','num'],['Total Loads','num'],['Injured?'],['Time Check'],['Job Check'],['Lunch Check'],['CPR Flag'],['OT Flag'],['Split Day'],['file']];
+  const t=$('#tbl'); t.innerHTML='';
+  const hr=t.insertRow(); cols.forEach(([c,cl])=>{ const th=document.createElement('th'); th.textContent=c==='file'?'From file':c.replace('Total ',''); if(cl) th.className=cl; hr.append(th); });
+  list.forEach(d=>{ const tr=t.insertRow(); const sp=splits.find(x=>x.ids.has(d.row['Timecard ID'])); if(sp) tr.className='split'; if(d.row['Injured?']==='Yes') tr.className='injured';
+    cols.forEach(([c,cl])=>{ const td=tr.insertCell(); td.textContent=c==='file'?d.file:c==='Split Day'?(sp?'Review':''):show(c,d.row[c]); if(cl) td.className=cl;
+      if(c==='Split Day'&&sp){ td.style.color='var(--bad)'; td.style.fontWeight='700'; }
+      if((c==='CPR Flag'||c==='OT Flag')&&d.row[c]){ td.style.color='#6b4fa0'; td.style.fontWeight='700'; }
+      if((c==='Time Check'||c==='Job Check'||c==='Lunch Check')&&d.row[c]&&d.row[c]!=='OK'){ td.style.color='var(--bad)'; td.style.fontWeight='700'; } }); });
+}
+
+function styleSheet(ws, cols){
+  ws.columns=cols.map(h=>({header:h,key:h,width:Math.max(11,h.length+3)}));
+  const hr=ws.getRow(1); hr.font={bold:true,color:{argb:'FFFFFFFF'}}; hr.height=30; hr.alignment={vertical:'middle',wrapText:true};
+  cols.forEach((h,i)=>{ ws.getCell(1,i+1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F2A33'}};
+    const c=ws.getColumn(i+1);
+    if(h==='Date') c.numFmt='m/d/yyyy'; else if(h==='Created On') c.numFmt='m/d/yyyy h:mm AM/PM';
+    else if(TIME_COLS.has(h)) c.numFmt='h:mm AM/PM'; else if(TEXT_COLS.has(h)) c.numFmt='@';
+    else if(/Hours|hrs\)|Total Time|Beginning-of-Day|End-of-Day/.test(h)) c.numFmt='0.00'; });
+  ws.views=[{state:'frozen',ySplit:1}]; ws.autoFilter={from:{row:1,column:1},to:{row:1,column:cols.length}};
+}
+async function downloadXlsx(){
+  const wb=new ExcelJS.Workbook(); wb.creator='Truck Timecard – Combine';
+  const dcols=[...DAY_COLS,'Split Day','Source File'];
+  const tws=wb.addWorksheet('Timecards'); styleSheet(tws,dcols);
+  sorted().forEach(d=>{ const sp=splitFor(d.row['Timecard ID']);
+    const r=tws.addRow(dcols.map(c=>c==='Source File'?d.file:c==='Split Day'?(sp?'Review - see Split Days tab':''):(d.row[c]??null)));
+    if(sp) r.getCell(dcols.indexOf('Split Day')+1).font={bold:true,color:{argb:'FFC62828'}};
+    if(d.row['Injured?']==='Yes') r.getCell(dcols.indexOf('Injured?')+1).font={bold:true,color:{argb:'FFC62828'}};
+    ['CPR Flag','OT Flag'].forEach(k=>{ if(d.row[k]) r.getCell(dcols.indexOf(k)+1).font={bold:true,color:{argb:'FF6B4FA0'}}; });
+    ['Time Check','Job Check','Lunch Check'].forEach(k=>{ const tc=d.row[k]; if(tc&&tc!=='OK') r.getCell(dcols.indexOf(k)+1).font={bold:true,color:{argb:'FFC62828'}}; }); });
+  const lws=wb.addWorksheet('Loads'); styleSheet(lws,LOAD_COLS);
+  allLoads().forEach(l=>lws.addRow(LOAD_COLS.map(c=>l[c]??null)));
+  const jhw=wb.addWorksheet('Job Hours'); styleSheet(jhw,JOB_COLS);
+  allJobs().forEach(l=>{ const r=jhw.addRow(JOB_COLS.map(c=>l[c]??null)); if(l['Over 120 Min']==='Yes') r.getCell(JOB_COLS.length).font={bold:true,color:{argb:'FFC62828'}}; });
+  // Split days: more than one timecard for a driver on the same date
+  const sdw=wb.addWorksheet('Split Days'); const scl=['Driver','Date','Timecards','Trucks','Time Ranges','Total Hours (all cards)','Lunch + Down (all cards)','Times Overlap','CP Minutes (all cards)','120+ CP Min (combined)','CPR Hours (cards)','CPR Hours (whole day)','Daily OT (whole day)','Review Notes'];
+  styleSheet(sdw,scl); sdw.getColumn(14).width=110; sdw.getColumn(5).width=30;
+  const sps=splitDays();
+  if(!sps.length) sdw.addRow(['No split days in these files.']);
+  sps.forEach(sp=>{ const r=sdw.addRow([sp.driver,sp.date,sp.cards.length,sp.trucks,sp.ranges,sp.hours,sp.breaks,sp.overlap?'Yes':'No',sp.cpMin,sp.combined120?'Yes':'No',sp.cprCards,sp.cprDay,sp.dayOT||null,sp.notes.join(' ')]);
+    r.getCell(14).font={bold:true,color:{argb:'FFC62828'}}; r.getCell(14).alignment={wrapText:true,vertical:'top'}; if(sp.overlap) r.getCell(8).font={bold:true,color:{argb:'FFC62828'}}; });
+  // Totals per job & cost code
+  const jt=wb.addWorksheet('Hours by Job'); const jcols=['Job #','Job Name','Cost Code','Certified Payroll','Washington','Hours','On-Site Hours','Haul Hours (to/from)','CPR Hours','Driver-Days','Days 120+ CP Min']; styleSheet(jt,jcols);
+  const byJob=new Map(); allJobs().forEach(l=>{ const k=(l['Job #']||'')+'|'+(l['Cost Code']||''); const o=byJob.get(k)||{job:l['Job #']||'',name:l['Job Name']||'',cc:l['Cost Code']||'',cp:l['Certified Payroll']||'',wa:l['Washington']||'',h:0,cpr:0,n:0,over:0};
+    o.h+=+l['Hours']||0; o.on=(o.on||0)+(+l['On-Site Hours']||0); o.haul=(o.haul||0)+(+l['Haul Hours (to/from)']||0); o.cpr+=+l['CPR Hours']||0; o.n++; if(l['Over 120 Min']==='Yes') o.over++; if(!o.name&&l['Job Name']) o.name=l['Job Name']; byJob.set(k,o); });
+  [...byJob.values()].sort((a,b)=>String(a.job).localeCompare(String(b.job))||String(a.cc).localeCompare(String(b.cc)))
+    .forEach(o=>jt.addRow([o.job,o.name,o.cc,o.cp,o.wa,Math.round(o.h*100)/100,Math.round((o.on||0)*100)/100,Math.round((o.haul||0)*100)/100,Math.round(o.cpr*100)/100,o.n,o.over]));
+  jt.getColumn(2).width=34;
+  // Totals per driver
+  const sws=wb.addWorksheet('Hours by Driver'); const scols=['Driver','Days','Total Hours','Total Loads','Total Miles']; styleSheet(sws,scols);
+  const by=new Map(); sorted().forEach(({row})=>{ const k=row.Driver||'(blank)'; const o=by.get(k)||{d:0,h:0,l:0,m:0}; o.d++; o.h+=+row['Total Hours']||0; o.l+=+row['Total Loads']||0; o.m+=+row['Total Miles']||0; by.set(k,o); });
+  [...by.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([k,o])=>sws.addRow([k,o.d,Math.round(o.h*100)/100,o.l,o.m]));
+  sws.getColumn(1).width=24;
+  const buf=await wb.xlsx.writeBuffer();
+  save(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), baseName()+'.xlsx');
+}
+function csvCell(v){ v=v==null?'':String(v); return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
+function downloadCsv(kind){
+  const cols=kind==='day'?[...DAY_COLS,'Split Day','Source File']:kind==='jobs'?JOB_COLS:LOAD_COLS;
+  const rows=kind==='day'?sorted().map(d=>Object.assign({'Source File':d.file,'Split Day':splitFor(d.row['Timecard ID'])?'Review':''},d.row)):kind==='jobs'?allJobs():allLoads();
+  const lines=[cols.map(csvCell).join(',')].concat(rows.map(r=>cols.map(c=>csvCell(show(c,r[c]))).join(',')));
+  save(new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'}), baseName()+(kind==='day'?'_Timecards':kind==='jobs'?'_Job_Hours':'_Loads')+'.csv');
+}
+function baseName(){ const r=dateRange(); if(!r) return 'Timecards'; return iso(r[0])===iso(r[1])?`Timecards_${iso(r[0])}`:`Timecards_${iso(r[0])}_to_${iso(r[1])}`; }
+function save(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.append(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},4000); }
+
+const drop=$('#drop'), pick=$('#pick');
+drop.addEventListener('click',()=>pick.click());
+pick.addEventListener('change',()=>{ addFiles([...pick.files]); pick.value=''; });
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{ e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{ e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
+$('#dlXlsx').addEventListener('click',downloadXlsx);
+$('#dlCsvDay').addEventListener('click',()=>downloadCsv('day'));
+$('#dlCsvLoads').addEventListener('click',()=>downloadCsv('loads'));
+$('#dlCsvJobs').addEventListener('click',()=>downloadCsv('jobs'));
+$('#clear').addEventListener('click',()=>{ days.clear(); loads.clear(); jobs.clear(); $('#msgs').innerHTML=''; refresh(); });
+</script>
+</body>
+</html>
