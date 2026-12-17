@@ -59,6 +59,8 @@
   .tbad{font-size:12px;color:var(--bad);min-height:0}
   .prevnote{display:block;background:#eef3f8;border:1px solid #d3e0ec;color:#2b4a66;border-radius:10px;padding:8px 10px;font-size:14px;margin-bottom:10px}
   .prevnote b{color:var(--ink)}
+  .lunchnote{background:#fff3e0;border:1px dashed #e0a050;color:#8a4b00;border-radius:10px;padding:6px 10px;font-size:13px;margin:8px 10px}
+  .lunchnote span{color:#a86a2a}
   .now{border:0;background:var(--blue);color:#fff;border-radius:10px;font-weight:700;font-size:15px;min-height:42px}
   .stepper{display:flex;align-items:stretch;gap:6px}
   .stepper button{flex:0 0 46px;border:0;border-radius:10px;background:#dfe5eb;font-size:24px;font-weight:700;min-height:50px}
@@ -193,7 +195,7 @@
    - "Send" creates an Excel file and opens the phone's share menu
      so the driver can email it to the office.
    ============================================================ */
-const APP_VERSION = "1.23.0";
+const APP_VERSION = "1.23.1";
 const LISTS_FILE = "dropdowns.xlsx";
 
 // Used only if dropdowns.xlsx can't be loaded the very first time.
@@ -682,6 +684,7 @@ function loadCard(L,i){
     el('div',{class:'load-head'}, handle,
       el('button',{type:'button',class:'load-toggle',onclick:()=>{ openLoad=open?-1:i; renderLoads(); if(!open) document.getElementById('load'+i).scrollIntoView({block:'start',behavior:'smooth'}); }},
         el('span',{class:'num'},String(no)), sum, el('span',{class:'badge',id:'iss'+i}), el('span',{class:'chev'},open?'Close ▲':'Edit ▼'))));
+  const ln=lunchNote(i); if(ln) card.append(ln);
   if(!open) return card;
   const upd=(k,v)=>{ L[k]=v; save(); const [x,y]=loadSummary(L); sum.firstChild.textContent=x; sum.lastChild.textContent=y; refreshIssues(); };
   const tl=k=>({id:`L${i}.${k}`,label:`Load ${no} · ${tlabel(L,k)}`});
@@ -720,6 +723,16 @@ function loadCard(L,i){
 }
 /* Reference at the top of a load: when the load before it ended (its last time entered), or the Start Time for load 1,
    so the driver can see where the new load's times should begin. */
+/* Small orange note on the load right after the 🍴 Lunch entry, saying where the lunch time comes off. */
+function lunchNote(i){
+  if(i<1||!isLunch(draft.loads[i-1])) return null;
+  const len=+draft.lunch||0, L=draft.loads[i], first=!draft.loads.slice(0,i).some(P=>!isLunch(P));
+  const amt=len?fmtHrs(len)+' lunch':'Lunch';
+  const txt=first?`${amt} is taken off the beginning of the day (Start Time to this load)`
+    :isPre(L)?`${amt} is taken off the time before this pre-load`
+    :`${amt} is taken off this load's time`;
+  return el('div',{class:'lunchnote'},'🍴 ',txt,el('span',null,' · not charged to any job'));
+}
 function prevLoadNote(i){
   let lunch=false; const lt=()=>lunch?el('span',null,` · then lunch (${fmtHrs(+draft.lunch||0)})`):null;
   for(let k=i-1;k>=0;k--){ const P=draft.loads[k]; if(isLunch(P)){ lunch=true; continue; } const t=P.dLeave||P.dArrive||P.pLeave||P.pArrive;
