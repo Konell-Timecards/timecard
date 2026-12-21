@@ -178,9 +178,84 @@
   .setup{background:#fff;border-radius:var(--r);padding:18px}
   .setup h2{margin:0 0 6px}
   .setup p{color:var(--muted);margin:0 0 14px}
+
+  /* ---- Personalize (only changes this phone): themes, accent, larger text, celebration ---- */
+  :root{--accent-text:#a2520c;--accent-tint:#fff8f1}
+  .add{background:var(--accent-tint);color:var(--accent-text)}
+  #bgfx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  main{position:relative;z-index:1}
+  body.big main, body.big .bar, body.big .sheet{zoom:1.15}
+  /* Flames */
+  body.th-flames{--bg:#120604}
+  body.th-flames header{background:linear-gradient(180deg,#0e0503 0%,#2a0c05 100%)}
+  body.th-flames .bar{background:#1c0a06;border-top-color:#3a160b;color:#fff}
+  body.th-flames .bar .stats, body.th-flames .bar .saved{color:#f3e3dc}
+  body.th-flames .bar .stats b{color:#fff}
+  body.big .stepper button{flex-basis:38px} body.big .stepper output{font-size:14px}
+  body.th-flames main > .empty, body.th-flames main > .hint{color:#f3e3dc}
+  .fl{position:absolute;bottom:-10px;transform-origin:50% 100%;animation:flick 1.3s ease-in-out infinite}
+  .fl i{position:absolute;left:50%;bottom:0;border-radius:50% 0 50% 50%;filter:blur(5px)}
+  .ember{position:absolute;width:4px;height:4px;border-radius:50%;background:#ffd36b;box-shadow:0 0 6px 2px rgba(255,140,40,.8);animation:rise 3s ease-out infinite}
+  body.still .fl, body.still .ember{animation:none}
+  @keyframes flick{0%,100%{transform:translateY(0) scaleY(1) scaleX(1)}25%{transform:translateY(-6px) scaleY(1.08) scaleX(.95)}50%{transform:translateY(2px) scaleY(.94) scaleX(1.04)}75%{transform:translateY(-4px) scaleY(1.05) scaleX(.97)}}
+  @keyframes rise{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-420px);opacity:0}}
+  /* Diamond plate */
+  body.th-diamond{--bg:#9aa1a8}
+  body.th-diamond header{background:linear-gradient(180deg,#6f777e 0%,#3f464c 100%)}
+  body.th-diamond .bar{background:#e9ecef;border-top-color:#b9c0c6}
+  /* Night */
+  body.th-night{--bg:#0f1418;--card:#1b232b;--ink:#e8edf2;--muted:#9aa7b4;--line:#2f3b46;--field:#141b21;--brand:#070a0c;--accent-tint:rgba(255,255,255,.04)}
+  body.th-night .num, body.th-night .load-head .num{background:#e8edf2;color:#0f1418}
+  body.th-night .load{background:#202a33} body.th-night .load-head{background:#202a33} body.th-night .load.open .load-head{background:#243546}
+  body.th-night .total, body.th-night .sendto{background:#141b21}
+  body.th-night .stepper button, body.th-night .btn.ghost, body.th-night .eqrow button.na{background:#2a3642;color:#e8edf2}
+  body.th-night input:focus, body.th-night select:focus, body.th-night textarea:focus{background:#10161b}
+  body.th-night .ap{background:#141b21} body.th-night .ap.pm{background:#e8edf2;color:#0f1418;border-color:#e8edf2}
+  body.th-night .bar, body.th-night .sheet, body.th-night .setup{background:#141b21;color:#e8edf2}
+  body.th-night .yn button{background:#141b21;color:#e8edf2}
+  body.th-night .chk.on{background:#1d3550}
+  body.th-night .prevnote{background:#16222e;border-color:#2b4157;color:#b9d2ea}
+  body.th-night .add{color:#e8edf2}
+  body.th-night .add.repeat, body.th-night .add.pre, body.th-night .add.lunch, body.th-night .add.down{background:#202a33;color:#e8edf2}
+  body.th-night .load.lunch, body.th-night .load.down, body.th-night .load.lunch .load-head, body.th-night .load.down .load-head{background:#202a33}
+  body.th-night .lunchnote{background:#2a2114;color:#f3cf9a} body.th-night .downnote{background:#1a2430;color:#c4d3e6}
+  body.th-night .btn.primary{color:#18212b}
+  body.th-night select option{color:#18212b}
+  body.th-night .tag.sent{background:#173a1c} body.th-night .tag.notsent{background:#3a1717}
+  /* Personalize screen */
+  .themes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .themes button{border:1.5px solid var(--line);border-radius:12px;padding:0;background:#fff;overflow:hidden;text-align:left;color:#18212b}
+  .themes button.on{border:3px solid var(--accent)}
+  .themes .sw{height:48px;display:block}
+  .themes b{display:block;padding:7px 9px;font-size:15px}
+  .swatches{display:flex;gap:10px;flex-wrap:wrap}
+  .swatches button{width:44px;height:44px;border-radius:50%;border:3px solid transparent}
+  .swatches button.on{border-color:#fff;box-shadow:0 0 0 2.5px var(--ink)}
+  .seg{display:flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{min-height:42px;padding:0 14px;border:0;background:transparent;font-weight:700}
+  .seg button.on{background:var(--brand);color:#fff}
+  .sw-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .sw-row:last-child{border-bottom:0}
+  .sw-row span{flex:1;font-weight:600}
+  .sw-row small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+  .switch{width:52px;height:32px;border-radius:16px;border:0;background:#b5bdc6;position:relative;flex:0 0 auto}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}
+  .switch[aria-checked="true"]{background:var(--ok)} .switch[aria-checked="true"]::after{left:23px}
+  /* Celebration and milestone */
+  #fx{position:fixed;inset:0;z-index:70;pointer-events:none;overflow:hidden}
+  .cf{position:absolute;top:-30px;width:9px;height:15px;border-radius:2px;animation:fall 2.8s linear forwards}
+  @keyframes fall{0%{transform:translateY(0) rotate(0deg)}100%{transform:translateY(110vh) rotate(600deg)}}
+  .spk{position:absolute;bottom:-10px;border-radius:50%;background:#ffd36b;box-shadow:0 0 8px 3px rgba(255,140,40,.85);animation:spark 2.2s ease-out forwards}
+  @keyframes spark{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-75vh);opacity:0}}
+  .milestone{position:fixed;left:16px;right:16px;bottom:96px;z-index:65;max-width:520px;margin:0 auto;background:#18212b;color:#fff;border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(12px);transition:opacity .25s,transform .25s;pointer-events:none}
+  .milestone.show{opacity:1;transform:none}
+  .milestone .trophy{flex:0 0 44px;height:44px;border-radius:50%;background:#9a6f00;display:flex;align-items:center;justify-content:center;font-size:22px}
+  .milestone b{display:block;font-size:16px} .milestone span{font-size:14px;opacity:.85}
+  @media (prefers-reduced-motion: reduce){.fl,.ember,.cf,.spk{animation:none !important}.cf,.spk{display:none}}
 </style>
 </head>
 <body>
+<div id="bgfx" aria-hidden="true"></div>
 <header>
   <h1 id="title">Truck Timecard<small id="company">&nbsp;</small></h1>
   <button class="iconbtn" id="menuBtn" aria-label="Menu">☰</button>
@@ -192,6 +267,8 @@
 </div>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<div class="milestone" id="milestone" role="status"><div class="trophy" aria-hidden="true">🏆</div><div><b id="msTitle"></b><span id="msText"></span></div></div>
+<div id="fx" aria-hidden="true"></div>
 <script src="exceljs.min.js"></script>
 <script>
 "use strict";
@@ -203,7 +280,7 @@
    - "Send" creates an Excel file and opens the phone's share menu
      so the driver can email it to the office.
    ============================================================ */
-const APP_VERSION = "1.24.0";
+const APP_VERSION = "1.25.0";
 const LISTS_FILE = "dropdowns.xlsx";
 
 // Used only if dropdowns.xlsx can't be loaded the very first time.
@@ -1361,6 +1438,92 @@ function nextTruckDraft(r){
     part:(r.part||1)+1, dayGroup:r.dayGroup||r.id, switchedFrom:r.truck, switchAt:r.switchOut.at, initials:r.initials||d.initials, initialsTouched:!!r.initialsTouched});
   return d;
 }
+
+/* ---------- Personalize: only changes how the app looks on this phone (saved in tc_look). Timecards and files never change. ---------- */
+const ACCENTS={orange:['#e07a1f','#a2520c','#fff8f1','Konell orange'],red:['#c62828','#a11f1f','#fdeeee','Red'],blue:['#2c6aa6','#1d4f80','#eef5fc','Blue'],
+  green:['#2e7d32','#1f5a22','#eef7ef','Green'],purple:['#6b4fa0','#4b3478','#f4f0fb','Purple'],gold:['#9a6f00','#7a5800','#fbf6e6','Gold']};
+const THEMES={classic:['Classic','#eceff2','#1f2a33'],flames:['Flames','#120604','#1a0905'],night:['Night','#0f1418','#070a0c'],diamond:['Diamond plate','#9aa1a8','#4b535a']};
+let look=Object.assign({theme:'classic',accent:'orange',big:false,motion:true,celebrate:true,milestones:true}, store.get('tc_look',{}));
+function applyLook(){
+  const b=document.body, a=ACCENTS[look.accent]||ACCENTS.orange, t=THEMES[look.theme]?look.theme:'classic';
+  b.classList.remove('th-flames','th-night','th-diamond'); if(t!=='classic') b.classList.add('th-'+t);
+  b.classList.toggle('big',!!look.big); b.classList.toggle('still',!look.motion);
+  const st=document.documentElement.style; st.setProperty('--accent',a[0]); st.setProperty('--accent-text',a[1]); st.setProperty('--accent-tint',t==='night'?'rgba(255,255,255,.04)':a[2]);
+  const m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',THEMES[t][2]);
+  const fx=$('#bgfx'); fx.innerHTML='';
+  if(t==='flames') fx.append(...flameLayer());
+  if(t==='diamond') fx.innerHTML='<svg width="100%" height="100%" style="position:absolute;inset:0"><defs><linearGradient id="dpg" x1="0" y1="0" x2=".2" y2="1"><stop offset="0" stop-color="#b7bec4"/><stop offset=".55" stop-color="#8c949b"/><stop offset="1" stop-color="#a9b0b6"/></linearGradient><pattern id="dp" width="30" height="30" patternUnits="userSpaceOnUse"><g transform="rotate(45 8 8)"><rect x="1" y="5.5" width="14" height="5" rx="2.5" fill="#5f676e" opacity=".55"/><rect x="0" y="4" width="14" height="5" rx="2.5" fill="#e3e7ea"/></g><g transform="rotate(-45 23 23)"><rect x="16" y="20.5" width="14" height="5" rx="2.5" fill="#5f676e" opacity=".55"/><rect x="15" y="19" width="14" height="5" rx="2.5" fill="#e3e7ea"/></g></pattern></defs><rect width="100%" height="100%" fill="url(#dpg)"/><rect width="100%" height="100%" fill="url(#dp)"/></svg>';
+}
+function flameLayer(){ // flame tongues along the bottom of the screen, three layers, each flickering from its base
+  const out=[], W=Math.max(window.innerWidth,400);
+  const glow=el('div',{style:'position:absolute;left:-60px;right:-60px;bottom:-90px;height:280px;background:radial-gradient(ellipse at 50% 100%,rgba(255,110,20,.75),rgba(200,40,8,.35) 50%,transparent 72%)'}); out.push(glow);
+  let seed=11; const rnd=(a,b)=>{ seed=(seed*9301+49297)%233280; return a+(b-a)*seed/233280; };
+  [['#c81e0a','#7a1205',150,230],['#ff6a14','#e0380c',110,170],['#ffd04a','#ff8a1c',70,105]].forEach(([c1,c2,wm,hm])=>{
+    for(let x=-40;x<W;){ const w=Math.round(rnd(wm-25,wm+15)), h=Math.round(rnd(hm-30,hm+40)), s=Math.round(w*.8);
+      const f=el('div',{class:'fl',style:`left:${x}px;width:${w}px;height:${h}px;animation-duration:${rnd(.9,1.6).toFixed(2)}s;animation-delay:${rnd(0,1.2).toFixed(2)}s`});
+      f.append(el('i',{style:`width:${s}px;height:${s}px;margin-left:-${s/2}px;transform:translateY(-${Math.round(h*.22)}px) scale(1,${(h/w*.85).toFixed(2)}) rotate(-45deg);background:radial-gradient(circle at 70% 30%,${c1},${c2});opacity:.95`}));
+      out.push(f); x+=Math.round(w*.42); } });
+  for(let k=0;k<10;k++) out.push(el('div',{class:'ember',style:`left:${Math.round(rnd(10,W-10))}px;bottom:${Math.round(rnd(120,300))}px;animation-duration:${rnd(2,3.5).toFixed(2)}s;animation-delay:${rnd(0,3).toFixed(2)}s`}));
+  const wrap=el('div',{style:'position:absolute;left:0;right:0;bottom:0;height:360px;overflow:hidden'}); wrap.append(...out); return [wrap];
+}
+function setLook(k,v){ look[k]=v; store.set('tc_look',look); applyLook(); }
+function celebrate(){
+  if(!look.celebrate) return;
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const fx=$('#fx'); fx.innerHTML=''; const W=window.innerWidth;
+  if(look.theme==='flames'){ for(let k=0;k<40;k++){ const s=3+Math.floor(Math.random()*4); fx.append(el('div',{class:'spk',style:`left:${Math.round(Math.random()*W)}px;width:${s}px;height:${s}px;animation-delay:${(Math.random()*.9).toFixed(2)}s;animation-duration:${(1.6+Math.random()*1.2).toFixed(2)}s`})); } }
+  else { const cols=['#e07a1f','#2c6aa6','#2e7d32','#c62828','#c9971c','#6b4fa0'];
+    for(let k=0;k<70;k++) fx.append(el('div',{class:'cf',style:`left:${Math.round(Math.random()*W)}px;background:${cols[k%cols.length]};animation-delay:${(Math.random()*.8).toFixed(2)}s;animation-duration:${(2.2+Math.random()*1.4).toFixed(2)}s`})); }
+  clearTimeout(celebrate._t); celebrate._t=setTimeout(()=>{ fx.innerHTML=''; },4500);
+}
+/* Milestones: a small running count kept on this phone (tc_tally), added to once per timecard when it's sent.
+   Each phone counts its own cards; clearing the app's data starts it over. Fun only - the office's records are the real numbers. */
+function isoWeek(iso){ const [y,m,d]=iso.split('-').map(Number), dt=new Date(Date.UTC(y,m-1,d)), day=(dt.getUTCDay()+6)%7; dt.setUTCDate(dt.getUTCDate()-day); return dt.toISOString().slice(0,10); }
+function countMilestones(r){
+  const T=Object.assign({ids:[],month:{},week:{},cards:0},store.get('tc_tally',{}));
+  if(!r||!r.date||T.ids.includes(r.id)) return [];
+  const mo=r.date.slice(0,7), wk=isoWeek(r.date), loads=+r.totalLoads||0, miles=+r.totalMiles||0;
+  const m0=(T.month[mo]||{}).loads||0, w0=(T.week[wk]||{}).miles||0, c0=T.cards||0;
+  T.month={[mo]:{loads:m0+loads}, ...Object.fromEntries(Object.entries(T.month).filter(([k])=>k!==mo).slice(-2))};
+  T.week={[wk]:{miles:w0+miles}, ...Object.fromEntries(Object.entries(T.week).filter(([k])=>k!==wk).slice(-3))};
+  T.cards=c0+1; T.ids=[r.id,...T.ids].slice(0,60); store.set('tc_tally',T);
+  const out=[], ord=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th');
+  const step=(a,b,s)=>Math.floor(b/s)>Math.floor(a/s)?Math.floor(b/s)*s:0;
+  const ml=step(m0,m0+loads,50); if(ml) out.push([`${ord(ml)} load this month`,'Nice hauling!']);
+  const mw=step(w0,w0+miles,500); if(mw) out.push([`${mw.toLocaleString()} miles this week`,'Keep the wheels turning.']);
+  if([10,25,50].includes(T.cards)||(T.cards>=100&&T.cards%100===0)) out.push([`${ord(T.cards)} timecard sent from this phone`,'Thanks for keeping it paperless.']);
+  if(loads>=10) out.push([`${loads} loads today`,'Big day!']);
+  return out;
+}
+function showMilestones(list){
+  if(!look.milestones||!list.length) return;
+  const [t,x]=list[0]; $('#msTitle').textContent=t; $('#msText').textContent=x;
+  const m=$('#milestone'); setTimeout(()=>{ m.classList.add('show'); setTimeout(()=>m.classList.remove('show'),4500); },3600); // after the "sent" message
+}
+function openPersonalize(){
+  openModal(s=>{
+    const draw=()=>{ s.innerHTML='';
+      s.append(el('button',{class:'linkbtn close',onclick:closeModal},'Done'), el('h3',null,'Personalize'), el('p',{class:'hint',style:'margin-top:-4px'},'Only changes how the app looks on this phone. Your timecards don\'t change.'));
+      const prev={classic:'background:#eceff2;border-top:12px solid #1f2a33',flames:'background:linear-gradient(0deg,#ff7a1a 0%,#c2280f 30%,#1a0b06 75%);border-top:12px solid #120705',
+        night:'background:#0f1418;border-top:12px solid #070a0c',diamond:'background-color:#8d959c;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.28) 0 3px,transparent 3px 12px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 3px,transparent 3px 12px);border-top:12px solid #4b535a'};
+      s.append(el('div',{class:'lbl'},'Theme'), el('div',{class:'themes'},...Object.entries(THEMES).map(([k,[name]])=>
+        el('button',{type:'button',class:look.theme===k?'on':'','aria-pressed':String(look.theme===k),onclick:()=>{ setLook('theme',k); draw(); }}, el('span',{class:'sw',style:prev[k]}), el('b',null,name)))));
+      s.append(el('div',{class:'lbl',style:'margin-top:14px'},'Accent color'), el('div',{class:'swatches'},...Object.entries(ACCENTS).map(([k,a])=>
+        el('button',{type:'button',class:look.accent===k?'on':'','aria-label':a[3]+(look.accent===k?' (selected)':''),style:`background:${a[0]}`,onclick:()=>{ setLook('accent',k); draw(); }}))));
+      const sw=(key,label,sub)=>el('div',{class:'sw-row'}, el('span',null,label,sub?el('small',null,sub):null),
+        el('button',{type:'button',class:'switch',role:'switch','aria-checked':String(!!look[key]),'aria-label':label,onclick:()=>{ setLook(key,!look[key]); draw(); }}));
+      s.append(el('div',{class:'stack',style:'margin-top:14px;background:var(--field);border-radius:12px;padding:4px 12px'},
+        el('div',{class:'sw-row'}, el('span',null,'Text size'), el('div',{class:'seg'},
+          el('button',{type:'button',class:look.big?'':'on',onclick:()=>{ setLook('big',false); draw(); }},'Normal'),
+          el('button',{type:'button',class:look.big?'on':'',style:'font-size:18px',onclick:()=>{ setLook('big',true); draw(); }},'Large'))),
+        sw('motion','Moving background','Flames flicker; off saves battery'),
+        sw('celebrate','Celebrate when a timecard sends'),
+        sw('milestones','Milestone messages','"100th load this month" - counted on this phone')));
+      s.append(el('button',{class:'btn ghost block',style:'margin-top:12px',onclick:()=>{ const was=look.celebrate; look.celebrate=true; celebrate(); look.celebrate=was; }},'▶ Try the celebration'));
+    };
+    draw();
+  });
+}
 function markSent(r, how, isDraft){
   const h=sentHistory.find(x=>x.id===r.id);
   if(h){ h.status='sent'; h.sentAt=new Date().toISOString(); h.how=how; }
@@ -1371,8 +1534,9 @@ function markSent(r, how, isDraft){
     draft=r.switchOut?nextTruckDraft(r):newDraft(); save(); openLoad=-1;
   }
   closeModal(); render(); window.scrollTo(0,0);
-  if(isDraft&&r.switchOut){ toast(`Truck ${r.truck} timecard ${how==='downloaded'?'downloaded':'sent'} ✓ Now pick your next truck.`, 4000); return; }
+  if(isDraft&&r.switchOut){ celebrate(); showMilestones(countMilestones(r)); toast(`Truck ${r.truck} timecard ${how==='downloaded'?'downloaded':'sent'} ✓ Now pick your next truck.`, 4000); return; }
   toast(how==='preview' ? 'Preview: timecard marked sent and a fresh one started.' : how==='downloaded' ? 'Excel file downloaded. Email it to the office.' : 'Timecard sent ✓ Starting a fresh one for next time.', 3500);
+  if(isDraft){ celebrate(); showMilestones(countMilestones(r)); }
 }
 
 /* ---------- Excel file ---------- */
@@ -1867,6 +2031,7 @@ function openMenu(){
       field('Your name', makePick('drivers',drv,v=>drv=v,{noun:'your name'})),
       row(field('Usual truck', makePick('trucks',trk,v=>trk=v,{noun:'truck #',numeric:true,label:truckLabel})), field('Usual trailer', makePick('trailers',trl,v=>trl=v,{noun:'trailer #',numeric:true}))),
       el('button',{class:'btn ghost block',onclick:()=>{ if(!drv){ toast('Pick your name'); return; } profile={driver:drv,truck:trk,trailer:trl}; store.set('tc_profile',profile); toast('Saved. Used for new timecards.'); }},'Save my defaults'));
+    s.append(el('button',{class:'btn ghost block',style:'margin-bottom:14px',onclick:openPersonalize},'🎨 Personalize (theme, colors, text size)'));
     s.append(el('div',{class:'lbl'},'My defaults'), prof);
     s.append(el('div',{class:'lbl',style:'margin-top:16px'},'Recent timecards'));
     const ul=el('ul',{class:'hist'});
@@ -1895,6 +2060,7 @@ function resend(h){
 /* ---------- start ---------- */
 $('#menuBtn').addEventListener('click',()=>{ if(profile && codeOk()) openMenu(); });
 $('#reviewBtn').addEventListener('click',openReview);
+applyLook();
 render();
 refreshLists(false);
 if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
