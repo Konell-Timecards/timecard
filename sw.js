@@ -1,6 +1,6 @@
 // Keeps the app working with no signal. Bump CACHE when you change app files.
-const CACHE = 'timecard-v48';
-const SHELL = ['./', './index.html', './exceljs.min.js', './dropdowns.xlsx', './manifest.json',
+const CACHE = 'timecard-v57';
+const SHELL = ['./', './index.html', './office.html', './exceljs.min.js', './dropdowns.xlsx', './manifest.json',
                './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -27,7 +27,7 @@ self.addEventListener('fetch', e => {
       if (res && res.ok) cache.put(cacheKey, res.clone());
       return res;
     } catch (err) {
-      return (await cache.match(cacheKey)) || (await cache.match('./index.html')) || Response.error();
+      return (await cache.match(cacheKey)) || (await cache.match(url.pathname.endsWith('office.html') ? './office.html' : './index.html')) || Response.error();
     }
   })());
 });

@@ -121,6 +121,14 @@
   .load.lunch .load-head{background:#fff6e8;min-height:48px}
   .load.lunch .num{background:#c77d14;font-size:16px}
   .load.lunch .rmlunch{flex:0 0 auto;border:0;background:none;color:var(--bad);font-weight:700;font-size:14px;padding:0 12px}
+  .add.down{border-color:#5b6f8a;background:#eef2f7;color:#34465e}
+  .add.down:disabled{opacity:.55}
+  .load.down{border-style:dashed;border-color:#7d8fa8;background:#f6f8fb}
+  .load.down .load-head{background:#eef2f7;min-height:48px}
+  .load.down .num{background:#5b6f8a;font-size:16px}
+  .load.down .rmlunch{flex:0 0 auto;border:0;background:none;color:var(--bad);font-weight:700;font-size:14px;padding:0 12px}
+  .downnote{background:#eef2f7;border:1px dashed #7d8fa8;color:#34465e;border-radius:10px;padding:6px 10px;font-size:13px;margin:8px 10px}
+  .downnote span{color:#5b6f8a}
   .load.pre .num{background:#6b4fa0}
   .load.pre .leg{color:#6b4fa0}
   .add{width:100%;border:2px dashed var(--accent);background:#fff8f1;color:#a2520c;border-radius:12px;min-height:58px;font-weight:800;font-size:18px}
@@ -195,7 +203,7 @@
    - "Send" creates an Excel file and opens the phone's share menu
      so the driver can email it to the office.
    ============================================================ */
-const APP_VERSION = "1.23.1";
+const APP_VERSION = "1.24.0";
 const LISTS_FILE = "dropdowns.xlsx";
 
 // Used only if dropdowns.xlsx can't be loaded the very first time.
@@ -258,7 +266,7 @@ let lists    = store.get('tc_lists', null);
 let settings = store.get('tc_settings', null);
 let profile  = store.get('tc_profile', null);   // {driver, truck, trailer}
 let lastMiles= store.get('tc_lastMiles', {});   // {truck: endMiles}
-let history  = store.get('tc_history', []);     // sent / not-sent timecards
+let sentHistory  = store.get('tc_history', []);     // sent / not-sent timecards
 let draft    = store.get('tc_draft', null);
 let openLoad = -1;
 let usingFallback = false;
@@ -566,7 +574,7 @@ function renderForm(main){
   const s2=section('Hours');
   s2.append(
     row(field('Start Time', makeTime(draft.start,v=>setF('start',v),{id:'start',label:'Start Time'})), field('End Time', makeTime(draft.end,v=>setF('end',v),{id:'end',label:'End Time'}))),
-    row(field('Lunch (how long)', stepper(draft.lunch,0.25,2,v=>{ setF('lunch',v); if(draft.loads.some(isLunch)) renderLoads(); }),'Tap 🍴 Lunch under Loads to show when you took it.'), field('Down Time', stepper(draft.down,0.25,12,v=>setF('down',v)))),
+    row(field('Lunch (how long)', stepper(draft.lunch,0.25,2,v=>{ setF('lunch',v); if(draft.loads.some(isLunch)) renderLoads(); }),'Tap 🍴 Lunch under Loads to show when you took it.'), field('Down Time', stepper(draft.down,0.25,12,v=>{ setF('down',v); if(!(+v>0)){ const k=draft.loads.findIndex(isDown); if(k>=0) draft.loads.splice(k,1); save(); } renderLoads(); }),'If you had down time, tap ⏸ Down time under Loads and put it on the load it happened on.')),
     el('div',{class:'total'}, el('span',null,'Total Hours'), el('strong',{id:'totalHours'},'—'))
   );
 
@@ -589,8 +597,9 @@ function renderForm(main){
     el('div',{class:'addrow'},
       el('button',{class:'add repeat',type:'button',id:'repeatBtn',onclick:repeatLoad,hidden:!draft.loads.length},'↻ Repeat Last Load'),
       el('button',{class:'add pre',type:'button',onclick:addPreLoad},'⬆ Pre-Load'),
-      el('button',{class:'add lunch',type:'button',id:'lunchBtn',onclick:addLunch},'🍴 Lunch')),
-    el('div',{class:'hint'},'Add Load starts where your last load was dropped off. Repeat Last Load copies the same pick up, drop off, material and cost code. Pre-Load is for loading the truck ahead of time: where, start and end time, and the job it is for. Lunch marks when you took lunch: tap it after the load before lunch (or drag it there). You just enter the times.'));
+      el('button',{class:'add lunch',type:'button',id:'lunchBtn',onclick:addLunch},'🍴 Lunch'),
+      el('button',{class:'add down',type:'button',id:'downBtn',onclick:addDown,hidden:!(+draft.down>0)},'⏸ Down time')),
+    el('div',{class:'hint'},'Add Load starts where your last load was dropped off. Repeat Last Load copies the same pick up, drop off, material and cost code. Pre-Load is for loading the truck ahead of time: where, start and end time, and the job it is for. Lunch marks when you took lunch: tap it after the load before lunch (or drag it there). You just enter the times. Down time (shows up when you set Down Time under Hours): drag it right above the load it happened on.'));
 
   // 5. Finish
   const s5=section('Finish Up');
@@ -637,10 +646,14 @@ const isPre=L=>!!L&&L.type==='preload';
 /* Lunch entry: placed in the load list where lunch was taken. Its length is the Lunch box under Hours.
    It isn't a load: it's taken out of the time where it sits and is never charged to any job. */
 const isLunch=L=>!!L&&L.type==='lunch';
-const realLoads=d=>d.loads.filter(L=>!isLunch(L));
-const loadNo=(d,i)=>d.loads.slice(0,i+1).filter(L=>!isLunch(L)).length; // load number shown to the driver (lunch entries don't count)
-const lastReal=()=>[...draft.loads].reverse().find(L=>!isLunch(L));
-const haulCount=d=>d.loads.filter(L=>!isPre(L)&&!isLunch(L)).length; // Total Loads: pre-loads don't count (the truck is only loaded, not driven)
+/* Down time entry: only offered when Down Time under Hours is set. Placed in the load list on the load it happened on
+   (it comes out of the next load's time, like lunch); never charged to a job. Sending is blocked until it's placed and fits. */
+const isDown=L=>!!L&&L.type==='down';
+const isMark=L=>isLunch(L)||isDown(L); // list entries that aren't loads
+const realLoads=d=>d.loads.filter(L=>!isMark(L));
+const loadNo=(d,i)=>d.loads.slice(0,i+1).filter(L=>!isMark(L)).length; // load number shown to the driver (lunch / down entries don't count)
+const lastReal=()=>[...draft.loads].reverse().find(L=>!isMark(L));
+const haulCount=d=>d.loads.filter(L=>!isPre(L)&&!isMark(L)).length; // Total Loads: pre-loads don't count (the truck is only loaded, not driven)
 const PLABEL={pArrive:'Pre-load Start',pLeave:'Pre-load End'};
 const tlabel=(L,k)=>isPre(L)?(PLABEL[k]||TLABEL[k]):TLABEL[k];
 const loadKeys=L=>isPre(L)?['pArrive','pLeave']:TKEYS;
@@ -661,6 +674,7 @@ function renderLoads(){
   draft.loads.forEach((L,i)=>c.append(loadCard(L,i)));
   const rb=$('#repeatBtn'); if(rb) rb.hidden=!realLoads(draft).length;
   const lb=$('#lunchBtn'); if(lb){ const has=draft.loads.some(isLunch); lb.disabled=has; lb.textContent=has?'🍴 Lunch added':'🍴 Lunch'; }
+  const db=$('#downBtn'); if(db){ const has=draft.loads.some(isDown); db.hidden=!(+draft.down>0); db.disabled=has; db.textContent=has?'⏸ Down time added':'⏸ Down time'; }
   updateTotals(); refreshIssues();
 }
 function lunchCard(i){
@@ -673,8 +687,19 @@ function lunchCard(i){
         el('span',{class:'sum'},`Lunch · ${len?fmtHrs(len):'set how long under Hours'}`,el('em',null,'Taken here · not charged to any job'))),
       el('button',{type:'button',class:'rmlunch','aria-label':'Remove lunch',onclick:()=>{ draft.loads.splice(i,1); save(); renderLoads(); toast('Lunch removed'); }},'Remove')));
 }
+function downCard(i){
+  const handle=el('div',{class:'handle','aria-label':'Drag to move down time',title:'Drag to move down time'},'⠿');
+  handle.addEventListener('pointerdown',e=>startDrag(e,i,handle));
+  const len=+draft.down||0, nx=draft.loads.slice(i+1).find(L=>!isMark(L));
+  return el('div',{class:'load down',id:'load'+i},
+    el('div',{class:'load-head'}, handle,
+      el('div',{class:'load-toggle',style:'cursor:default'}, el('span',{class:'num'},'⏸'),
+        el('span',{class:'sum'},`Down time · ${len?fmtHrs(len):'set how long under Hours'}`,el('em',null,nx?`On load ${loadNo(draft,draft.loads.indexOf(nx))} (the load below) · not charged to any job`:'After the last load (end of day) · not charged to any job'))),
+      el('button',{type:'button',class:'rmlunch','aria-label':'Remove down time',onclick:()=>{ draft.loads.splice(i,1); save(); renderLoads(); toast('Down time removed. Put it back on a load, or set Down Time to None.',3500); }},'Remove')));
+}
 function loadCard(L,i){
   if(isLunch(L)) return lunchCard(i);
+  if(isDown(L)) return downCard(i);
   const open=openLoad===i, no=loadNo(draft,i);
   const [a,b]=loadSummary(L);
   const sum=el('span',{class:'sum'},a,el('em',null,b));
@@ -684,7 +709,7 @@ function loadCard(L,i){
     el('div',{class:'load-head'}, handle,
       el('button',{type:'button',class:'load-toggle',onclick:()=>{ openLoad=open?-1:i; renderLoads(); if(!open) document.getElementById('load'+i).scrollIntoView({block:'start',behavior:'smooth'}); }},
         el('span',{class:'num'},String(no)), sum, el('span',{class:'badge',id:'iss'+i}), el('span',{class:'chev'},open?'Close ▲':'Edit ▼'))));
-  const ln=lunchNote(i); if(ln) card.append(ln);
+  markNotes(i).forEach(n=>card.append(n));
   if(!open) return card;
   const upd=(k,v)=>{ L[k]=v; save(); const [x,y]=loadSummary(L); sum.firstChild.textContent=x; sum.lastChild.textContent=y; refreshIssues(); };
   const tl=k=>({id:`L${i}.${k}`,label:`Load ${no} · ${tlabel(L,k)}`});
@@ -724,18 +749,18 @@ function loadCard(L,i){
 /* Reference at the top of a load: when the load before it ended (its last time entered), or the Start Time for load 1,
    so the driver can see where the new load's times should begin. */
 /* Small orange note on the load right after the 🍴 Lunch entry, saying where the lunch time comes off. */
-function lunchNote(i){
-  if(i<1||!isLunch(draft.loads[i-1])) return null;
-  const len=+draft.lunch||0, L=draft.loads[i], first=!draft.loads.slice(0,i).some(P=>!isLunch(P));
-  const amt=len?fmtHrs(len)+' lunch':'Lunch';
-  const txt=first?`${amt} is taken off the beginning of the day (Start Time to this load)`
-    :isPre(L)?`${amt} is taken off the time before this pre-load`
-    :`${amt} is taken off this load's time`;
-  return el('div',{class:'lunchnote'},'🍴 ',txt,el('span',null,' · not charged to any job'));
+function markNotes(i){ // notes on a load for the lunch / down time entries right above it
+  const out=[], L=draft.loads[i]; if(isMark(L)) return out;
+  const first=!draft.loads.slice(0,i).some(P=>!isMark(P));
+  for(let k=i-1;k>=0&&isMark(draft.loads[k]);k--){ const M=draft.loads[k], lun=isLunch(M), len=+(lun?draft.lunch:draft.down)||0;
+    const amt=len?fmtHrs(len)+(lun?' lunch':' down time'):(lun?'Lunch':'Down time');
+    const txt=first?`${amt} is taken off the beginning of the day (Start Time to this load)`:isPre(L)?`${amt} is taken off the time before this pre-load`:`${amt} is taken off this load's time`;
+    out.unshift(el('div',{class:lun?'lunchnote':'downnote'},lun?'🍴 ':'⏸ ',txt,el('span',null,' · not charged to any job'))); }
+  return out;
 }
 function prevLoadNote(i){
-  let lunch=false; const lt=()=>lunch?el('span',null,` · then lunch (${fmtHrs(+draft.lunch||0)})`):null;
-  for(let k=i-1;k>=0;k--){ const P=draft.loads[k]; if(isLunch(P)){ lunch=true; continue; } const t=P.dLeave||P.dArrive||P.pLeave||P.pArrive;
+  let lunch=false, down=false; const lt=()=>(lunch||down)?el('span',null,[lunch?` · then lunch (${fmtHrs(+draft.lunch||0)})`:'',down?` · then down time (${fmtHrs(+draft.down||0)})`:''].join('')):null;
+  for(let k=i-1;k>=0;k--){ const P=draft.loads[k]; if(isLunch(P)){ lunch=true; continue; } if(isDown(P)){ down=true; continue; } const t=P.dLeave||P.dArrive||P.pLeave||P.pArrive;
     if(t) return el('div',{class:'prevnote'},'⏱ ',el('span',null,`${isPre(P)?'Pre-load':'Load'} ${loadNo(draft,k)} ${P.dLeave||(isPre(P)&&P.pLeave)?'ended':'last time'}: `,el('b',null,fmt12(t))),lt()); }
   return draft.start?el('div',{class:'prevnote'},'⏱ ',el('span',null,'Start Time: ',el('b',null,fmt12(draft.start))),lt()):null;
 }
@@ -797,6 +822,16 @@ function addPreLoad(){
   const c=document.getElementById('load'+openLoad); if(c) c.scrollIntoView({block:'start',behavior:'smooth'});
 }
 
+function addDown(){
+  // Down time goes after the latest entry; drag ⠿ onto the load it happened on (it comes out of the load below it). Only one per timecard.
+  if(!(+draft.down>0)){ toast('Set Down Time under Hours first.'); return; }
+  const at=draft.loads.findIndex(isDown);
+  if(at>=0){ const c=document.getElementById('load'+at); if(c) c.scrollIntoView({block:'center',behavior:'smooth'}); toast('Down time is already in the list. Drag ⠿ to move it.'); return; }
+  const lastIdx=draft.loads.map(isMark).lastIndexOf(false); // put it just above the last load, the most common spot
+  if(lastIdx>=0) draft.loads.splice(lastIdx,0,{type:'down'}); else draft.loads.push({type:'down'});
+  openLoad=-1; save(); renderLoads();
+  toast(`Down time (${fmtHrs(+draft.down)}) added above load ${lastIdx>=0?loadNo(draft,lastIdx+1):1}. Drag ⠿ so it sits right above the load it happened on.`,4500);
+}
 function addLunch(){
   // Lunch goes after the latest entry (normally the load before lunch); drag ⠿ to move it. Only one per timecard.
   const at=draft.loads.findIndex(isLunch);
@@ -810,8 +845,8 @@ function loadStart(L, nm){ const ms=TKEYS.map(k=>nm(L[k])).filter(x=>x!=null); r
 function sortLoads(){
   // sort the loads by time; a lunch entry stays right after the load it followed
   const nm=normFor(draft), after=[]; let lastL=null;
-  draft.loads.forEach(L=>{ if(isLunch(L)) after.push({L,prev:lastL}); else lastL=L; });
-  const sorted=draft.loads.filter(L=>!isLunch(L)).map((L,i)=>({L,i,k:loadStart(L,nm)})).sort((a,b)=>a.k-b.k||a.i-b.i).map(x=>x.L);
+  draft.loads.forEach(L=>{ if(isMark(L)) after.push({L,prev:lastL}); else lastL=L; });
+  const sorted=draft.loads.filter(L=>!isMark(L)).map((L,i)=>({L,i,k:loadStart(L,nm)})).sort((a,b)=>a.k-b.k||a.i-b.i).map(x=>x.L);
   const out=after.filter(x=>x.prev===null).map(x=>x.L);
   sorted.forEach(L=>{ out.push(L); after.filter(x=>x.prev===L).forEach(x=>out.push(x.L)); });
   draft.loads=out;
@@ -843,7 +878,7 @@ function startDrag(e, i, handle){
   const up=()=>{ dragging=false;
     handle.removeEventListener('pointermove',move); handle.removeEventListener('pointerup',up); handle.removeEventListener('pointercancel',up);
     cards.forEach(c=>{ c.style.transform=''; c.classList.remove('dragging','shift'); });
-    if(target!==i){ const [m]=draft.loads.splice(i,1); draft.loads.splice(target,0,m); save(); toast(isLunch(m)?'Lunch moved':`Moved to load ${loadNo(draft,target)}`); }
+    if(target!==i){ const [m]=draft.loads.splice(i,1); draft.loads.splice(target,0,m); save(); toast(isLunch(m)?'Lunch moved':isDown(m)?'Down time moved':`Moved to load ${loadNo(draft,target)}`); }
     renderLoads(); };
   handle.addEventListener('pointermove',move); handle.addEventListener('pointerup',up); handle.addEventListener('pointercancel',up);
   requestAnimationFrame(tick);
@@ -937,7 +972,7 @@ function analyze(d){
   // loads
   const spans=[], tickets={};
   d.loads.forEach((L,i)=>{
-    if(isLunch(L)) return;
+    if(isMark(L)) return;
     if(!hasMat(L)&&!hasEq(L)) addL(i,'errs','Check Materials or Equipment');
     if(hasTr(L)&&!String(L.trailer||'').trim()) addL(i,'errs','Trailer is checked but no trailer # is picked');
     if(hasBox(L)&&!String(L.box||'').trim()) addL(i,'errs','Drop Box is checked but no box # is entered');
@@ -945,6 +980,7 @@ function analyze(d){
     const pre=isPre(L), miss=[]; if(hasMat(L)&&!L.material) miss.push('material');
     if(pre){ if(!L.from) miss.push('location'); }
     else { if(!L.from) miss.push('hauled from'); if(!L.to) miss.push('hauled to'); }
+    if(!String(L.costCode||'').trim()) miss.push('cost code'); // required on every load and pre-load
     if(miss.length) addL(i,'errs',`${miss.join(', ')} missing`);
     if(pre&&!String(L.preJob||'').trim()) addL(i,'errs','Job Number is missing (pick the job you are pre-loading for)');
     else if(pre&&!jobOf(L.preJob)) addL(i,'errs',`Job Number "${L.preJob}" has no 6-digit job number`);
@@ -976,11 +1012,26 @@ function analyze(d){
     if(at>=0 && !lunchMin) warns.push('There is a Lunch entry but Lunch is set to None under Hours. Set how long lunch was.');
     if(lunchMin>0 && at<0 && real.length) warns.push(`Lunch (${fmtHrs(+d.lunch)}) isn't placed. Tap 🍴 Lunch and drag it between the loads where you took it. Until then it comes out of the end of the day.`);
     if(lunchMin>0 && real.length){
-      const before=at<0?real[real.length-1]:[...d.loads.slice(0,at)].reverse().find(L=>!isLunch(L)), after=at<0?null:d.loads.slice(at+1).find(L=>!isLunch(L));
+      const before=at<0?real[real.length-1]:[...d.loads.slice(0,at)].reverse().find(L=>!isMark(L)), after=at<0?null:d.loads.slice(at+1).find(L=>!isMark(L));
       const from=before?lastT(before):S, to=after?firstT(after):Eadj;
       if(from!=null && to!=null){ const gap=Math.max(0,to-from);
         if(gap<lunchMin){ const a=before?`load ${no(d.loads.indexOf(before))} (${fmtMin(from)})`:`your Start Time (${fmt12(d.start)})`, b=after?`load ${no(d.loads.indexOf(after))} (${fmtMin(to)})`:`your End Time (${fmt12(d.end)})`;
           warns.push(`Lunch (${fmtHrs(+d.lunch)}) doesn't fit where it's placed: only ${gap} min between ${a} and ${b}. Check the times, or move the Lunch entry.`); } } } }
+  { // down time: set under Hours, placed with the ⏸ Down time entry on the load it happened on. Errors: sending is blocked.
+    const dMin=Math.round((+d.down||0)*60), at=d.loads.findIndex(isDown), n=d.loads.filter(isDown).length;
+    const lastT=L=>{ const t=TKEYS.map(k=>nm(L[k])).filter(x=>x!=null); return t.length?Math.max(...t):null; };
+    const firstT=L=>{ const t=TKEYS.map(k=>nm(L[k])).filter(x=>x!=null); return t.length?Math.min(...t):null; };
+    if(n>1) errs.push('There is more than one Down time entry. Keep one and set the total down time under Hours.');
+    if(dMin>0 && at<0 && real.length) errs.push(`Down time (${fmtHrs(+d.down)}) isn't on a load. Tap ⏸ Down time and drag it right above the load it happened on.`);
+    if(dMin>0 && at>=0){
+      const before=[...d.loads.slice(0,at)].reverse().find(L=>!isMark(L)), after=d.loads.slice(at+1).find(L=>!isMark(L));
+      // room = the time the down time comes out of: Start to load 1, the time before a pre-load, a load's time (since the previous load), or last load to End
+      let from=before?lastT(before):S, to=after?(isPre(after)?firstT(after):lastT(after)):Eadj;
+      if(after&&!before&&!isPre(after)) to=firstT(after); // before load 1 = beginning of day
+      if(from!=null&&to!=null){
+        const lunchHere=(()=>{ const li=d.loads.findIndex(isLunch); if(li<0) return 0; const la=d.loads.slice(li+1).find(L=>!isMark(L)); return la===after?Math.round((+d.lunch||0)*60):0; })();
+        const room=Math.max(0,to-from)-lunchHere, what=!after?'the end of the day (last load to End Time)':!before?'the beginning of the day (Start Time to load 1)':isPre(after)?`the time before pre-load ${no(d.loads.indexOf(after))}`:`load ${no(d.loads.indexOf(after))}'s time`;
+        if(dMin>room) errs.push(`Down time (${fmtHrs(+d.down)}) is longer than ${what} (${Math.max(0,room)} min${lunchHere?' after lunch':''}). Check the times, or move the Down time entry.`); } } }
   const outOfOrder=sorted.some((x,k)=>x.i!==spans[k].i);
   if(outOfOrder){
     warns.push('Loads aren\'t in time order. Tap "Sort loads by time" or drag ⠿ to move them.');
@@ -998,13 +1049,14 @@ function analyze(d){
 }
 function validate(d){ const a=analyze(d); return {errs:a.errs,warns:a.warns,outOfOrder:a.outOfOrder}; }
 function finalRecord(d){
-  const at=d.loads.findIndex(isLunch);
+  const at=d.loads.findIndex(isLunch), dat=d.loads.findIndex(isDown);
   const r=Object.assign(JSON.parse(JSON.stringify(d)), {
     empNo: ((lists&&lists.empNos)||{})[d.driver]||'', trailer: trailersUsed(d), dropBoxes: boxesUsed(d),
     totalHours: totalHours(d), totalMiles: totalMiles(d), totalLoads: haulCount(d), preLoads: d.loads.filter(isPre).length,
-    lunchAfter: at<0?null:d.loads.slice(0,at).filter(L=>!isLunch(L)).length, // loads before the lunch entry (null = not placed)
+    lunchAfter: at<0?null:d.loads.slice(0,at).filter(L=>!isMark(L)).length, // loads before the lunch entry (null = not placed)
+    downAfter: dat<0?null:d.loads.slice(0,dat).filter(L=>!isMark(L)).length, // loads before the down time entry (null = not placed)
     createdOn: new Date().toISOString(), appVersion: APP_VERSION });
-  r.loads=r.loads.filter(L=>!isLunch(L));
+  r.loads=r.loads.filter(L=>!isMark(L));
   officeTimes(r);
   return r;
 }
@@ -1035,7 +1087,7 @@ function officeTimes(r){
     L.job=toJob||fromJob; const ji=jobInfo(L.job); L.jobName=L.job?ji.name:''; L.pm=L.job?ji.pm:''; L.cp=L.job?(ji.cp?'Yes':'No'):''; L.wa=L.job?(ji.wa?'Yes':'No'):''; L.addr=L.job?(ji.addr||''):'';
     L.siteMin=(fromJob?mins(L.pArrive,L.pLeave):0)+(toJob&&!isPre(L)?mins(L.dArrive,L.dLeave):0);
   });
-  // End of day = end of the last load to End Time. Less lunch (taken at the end of the day), charged to the last job of the day (below).
+  // End of day = end of the last load to End Time (less lunch only when lunch comes out of the end of day), charged to the last job of the day (below).
   r.endOfDay=(E!=null&&prev!=null&&r.loads.length)?H(E-prev):null;
   /* Lunch: taken out of the time where the driver placed the 🍴 Lunch entry (lunchAfter = loads before it):
      before load 1 -> beginning of day; between loads -> the next load's time (a pre-load: the time before it);
@@ -1058,10 +1110,25 @@ function officeTimes(r){
     r.lunchWhere=!r.lunchAt?'':r.lunchAt==='bod'?'Before load 1':r.lunchAt==='load'?`Between loads ${k} and ${k+1}`:(k==null?'Not placed - taken from end of day':'After the last load');
     const lunchMin=Math.round(lunchH*60), roomMin=room==null?null:Math.round(room*60);
     r.lunchCheck=(!lunchMin||roomMin==null||roomMin>=lunchMin)?'OK':`Only ${roomMin} min ${r.lunchAt==='bod'?'from Start Time to load 1':r.lunchAt==='load'?`between loads ${k} and ${k+1}`:'from the last load to End Time'} for a ${lunchMin} min lunch - review`; }
+  /* Down time: taken out of the time where the driver placed the ⏸ Down time entry (downAfter = loads before it), after lunch:
+     before load 1 -> beginning of day; on a load -> that load's time (a pre-load: the time before it); after the last load -> end of day.
+     Never charged to a job. Cards from before v1.24 have no placement: end of day first, then beginning of day.
+     Anything that doesn't fit is a "down time not covered" line (the app blocks sending in that case). */
+  { const dn=Math.max(0,+r.down||0), n=r.loads.length, k=r.downAfter;
+    r.downAt=(!dn||!n)?'':k==null?'legacy':k===0?'bod':k<n?'load':'eod';
+    let fe=0, fb=0, fl=0;
+    if(r.downAt==='eod'||r.downAt==='legacy') fe=Math.min(dn,r.eodCharged||0);
+    if(r.downAt==='bod') fb=Math.min(dn,r.bodCharged||0);
+    if(r.downAt==='legacy') fb=Math.min(dn-fe,r.bodCharged||0);
+    if(r.downAt==='load'){ const L=r.loads[k];
+      if(isPre(L)){ fl=Math.min(dn,L.preGap||0); L.preGap=(L.preGap||0)-fl; } else { fl=Math.min(dn,L.totalTime||0); L.totalTime=(L.totalTime||0)-fl; }
+      L.downH=fl; }
+    r.eodCharged=(r.eodCharged||0)-fe; r.bodCharged=(r.bodCharged||0)-fb; r.downFromEod=fe; r.downFromBod=fb; r.downFromLoad=fl; r.downShort=dn-fe-fb-fl;
+    r.downWhere=!r.downAt?'':r.downAt==='bod'?'Before load 1 (beginning of day)':r.downAt==='load'?(isPre(r.loads[k])?`Before pre-load ${k+1}`:`On load ${k+1}`):r.downAt==='eod'?'After the last load (end of day)':'Not placed - taken from end / beginning of day'; }
   r.breakHours=(+r.lunch||0)+(+r.down||0);
   const used=r.loads.reduce((a,L)=>a+(L.totalTime||0),0);
   r.preGap=r.loads.reduce((a,L)=>a+(L.preGap||0),0);
-  r.timeSum=r2(r.bodCharged+used+r.preGap+r.eodCharged-(+r.down||0)-r.lunchShort);
+  r.timeSum=r2(r.bodCharged+used+r.preGap+r.eodCharged-r.downShort-r.lunchShort);
   r.timeDiff=r.totalHours==null?null:r2(r.timeSum-r.totalHours);
   r.timeCheck=r.totalHours==null?'':(Math.abs(r.timeDiff)<0.01?'OK':`Off by ${r.timeDiff>0?'+':''}${r.timeDiff.toFixed(2)} h - review / reconcile`);
   /* Which job each load's time is charged to, and why (shown on the timecard so the office can check it):
@@ -1071,7 +1138,7 @@ function officeTimes(r){
     const tj=jobOf(L.to), fj=jobOf(L.from), t=L.totalTime||0, pl=nm(L.pLeave), pj=isPre(L)?jobOf(L.preJob):'';
     if(isPre(L)){ L.alloc=[{job:pj,h:t}]; L.chargeReason=pj?`Pre-load at ${L.from||'?'} for job ${pj}: Start to End, all of it goes to ${pj}. Not counted in Total Loads.`:'Pre-load with no job number.'; }
     else if(tj&&fj&&tj!==fj){
-      if(pl!=null&&L._from!=null){ const lh=L.lunchH||0, a=Math.max(0,Math.min(t+lh,Math.max(0,H(pl-L._from)))-lh); // lunch comes out of the part before Pickup Leave
+      if(pl!=null&&L._from!=null){ const lh=(L.lunchH||0)+(L.downH||0), a=Math.max(0,Math.min(t+lh,Math.max(0,H(pl-L._from)))-lh); // lunch comes out of the part before Pickup Leave
         L.alloc=[{job:fj,h:a},{job:tj,h:t-a}];
         L.chargeReason=`Job to job: time up to leaving ${fj} (Pickup Leave ${fmt12(L.pLeave)}) goes to ${fj}; the drive and drop-off go to ${tj}.`; }
       else { L.alloc=[{job:fj,h:0},{job:tj,h:t}]; L.chargeReason=`Job to job, but Pickup Leave is blank, so the whole load goes to the receiving job ${tj}.`; }
@@ -1079,6 +1146,7 @@ function officeTimes(r){
     else if(fj){ L.alloc=[{job:fj,h:t}]; L.chargeReason=`${fj} (Hauled From) is the only job on this load.`; }
     else { L.alloc=[{job:'',h:t}]; L.chargeReason='No job number in Hauled From or Hauled To.'; }
     if(L.lunchH) L.chargeReason+=` Lunch (${L.lunchH.toFixed(2)} h) was taken before this load and is taken out of its time; lunch isn't charged to any job.`;
+    if(L.downH) L.chargeReason+=` Down time (${L.downH.toFixed(2)} h) was on this load and is taken out of its time; down time isn't charged to any job.`;
     L.chargedTo=L.alloc.map(x=>`${x.job||'(no job)'} ${x.h.toFixed(2)} h`).join(' + ');
     if(L.alloc.length===2){ // job to job: the job columns show both jobs, first / receiving
       const both=f=>L.alloc.map(x=>f(jobInfo(x.job))).join(' / ');
@@ -1090,8 +1158,8 @@ function officeTimes(r){
   { const tgt=L=>isPre(L)?jobOf(L.preJob):(jobOf(L.to)||jobOf(L.from)), lunchH=+r.lunch||0;
     const wj=r.loads.filter(tgt), fL=wj[0]||r.loads[0], lL=wj[wj.length-1]||r.loads[r.loads.length-1];
     r.bodJob=fL?tgt(fL):''; r.bodCC=fL?(fL.costCode||''):''; r.eodJob=lL?tgt(lL):''; r.eodCC=lL?(lL.costCode||''):'';
-    r.bodReason=`Start Time to the first pickup${r.lunchAt==='bod'?`, less ${lunchH} h lunch`:''} = ${(r.bodCharged||0).toFixed(2)} h. Charged to ${r.bodJob||'(no job)'}${r.bodCC?' / '+r.bodCC:''} (the first job hauled to).`;
-    r.eodReason=`End of the last load to End Time${r.lunchAt==='eod'?`, less ${lunchH} h lunch`:''} = ${(r.eodCharged||0).toFixed(2)} h. Charged to ${r.eodJob||'(no job)'}${r.eodCC?' / '+r.eodCC:''} (the last job of the day).`; }
+    r.bodReason=`Start Time to the first pickup${r.lunchAt==='bod'?`, less ${lunchH} h lunch`:''}${r.downFromBod?`, less ${r2(r.downFromBod)} h down time`:''} = ${(r.bodCharged||0).toFixed(2)} h. Charged to ${r.bodJob||'(no job)'}${r.bodCC?' / '+r.bodCC:''} (the first job hauled to).`;
+    r.eodReason=`End of the last load to End Time${r.lunchAt==='eod'?`, less ${lunchH} h lunch`:''}${r.downFromEod?`, less ${r2(r.downFromEod)} h down time`:''} = ${(r.eodCharged||0).toFixed(2)} h. Charged to ${r.eodJob||'(no job)'}${r.eodCC?' / '+r.eodCC:''} (the last job of the day).`; }
   r.preGapReason='From the end of the load before each pre-load to the pre-load Start Time (usually the drive to where the truck is loaded). Not charged to a job; the pre-load itself counts Start to End only.';
   // Job numbers that are on neither the job list nor the inactive list: flag for the office (CP / Washington unknown)
   r.unknownJobs=[...new Set(r.loads.flatMap(loadJobs).filter(j=>j&&!jobInfo(j).known))];
@@ -1149,10 +1217,11 @@ $('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') closeModal()
 function reviewTable(r){
   const t=el('table',{class:'mini'}, el('tr',null,...['#','Material','From → To','Pick up / Drop','Ticket','Code'].map(h=>el('th',null,h))));
   const lunchRow=()=>t.append(el('tr',{style:'background:#fff6e8'}, el('td',null,'🍴'), el('td',{colspan:5},`Lunch ${fmtHrs(+r.lunch||0)} · not charged to any job`)));
-  if(r.lunchAfter===0&&+r.lunch) lunchRow();
+  const downRow=()=>t.append(el('tr',{style:'background:#eef2f7'}, el('td',null,'⏸'), el('td',{colspan:5},`Down time ${fmtHrs(+r.down||0)} · not charged to any job`)));
+  if(r.lunchAfter===0&&+r.lunch) lunchRow(); if(r.downAfter===0&&+r.down) downRow();
   r.loads.forEach((L,i)=>{ t.append(el('tr',null, el('td',null,i+1), el('td',null,cargoText(L)), el('td',null,isPre(L)?`Pre-load at ${L.from} for ${jobOf(L.preJob)}`:`${L.from} → ${L.to}`),
     el('td',null,`${fmtShort(L.pArrive)}–${fmtShort(L.pLeave)}`,el('br'),`${fmtShort(L.dArrive)}–${fmtShort(L.dLeave)}`), el('td',null,L.ticket||''), el('td',null,L.costCode||'')));
-    if(r.lunchAfter===i+1&&+r.lunch) lunchRow(); });
+    if(r.lunchAfter===i+1&&+r.lunch) lunchRow(); if(r.downAfter===i+1&&+r.down) downRow(); });
   return t;
 }
 function summaryKV(r){
@@ -1293,10 +1362,10 @@ function nextTruckDraft(r){
   return d;
 }
 function markSent(r, how, isDraft){
-  const h=history.find(x=>x.id===r.id);
+  const h=sentHistory.find(x=>x.id===r.id);
   if(h){ h.status='sent'; h.sentAt=new Date().toISOString(); h.how=how; }
-  else history.unshift(Object.assign({}, r, {status:'sent', sentAt:new Date().toISOString(), how}));
-  history=history.slice(0,20); store.set('tc_history',history);
+  else sentHistory.unshift(Object.assign({}, r, {status:'sent', sentAt:new Date().toISOString(), how}));
+  sentHistory=sentHistory.slice(0,20); store.set('tc_history',sentHistory);
   if(isDraft){
     const end=num(r.endMiles); if(r.truck && end!=null){ lastMiles[r.truck]=end; store.set('tc_lastMiles',lastMiles); }
     draft=r.switchOut?nextTruckDraft(r):newDraft(); save(); openLoad=-1;
@@ -1307,27 +1376,50 @@ function markSent(r, how, isDraft){
 }
 
 /* ---------- Excel file ---------- */
-const DAY_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Truck Type','Trailer No.','Drop Boxes','Start Time','End Time','Lunch (hrs)','Lunch Taken','Down Time (hrs)','Total Hours','Beginning-of-Day Time','End-of-Day Time','Beginning-of-Day Job','End-of-Day Job','Before Pre-Loads (hrs)','Time Check','Job Check','Lunch Check','Truck Switch','Day Group','CP Minutes (all CP sites)','120+ CP Min (day)','CPR Hours','CP Job Today','CPR Flag','OT Flag','Beg. Mileage','End Mileage','Total Miles','Trailer Mileage','WA Mileage','Total Loads','Pre-Loads','Injured?','Employee Initial','Notes','Created On','Supervisor Initial'];
+const DAY_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Truck Type','Trailer No.','Drop Boxes','Start Time','End Time','Lunch (hrs)','Lunch Taken','Down Time (hrs)','Down Taken','Total Hours','Rounded Hours','Rounding Diff (h)','Beginning-of-Day Time','End-of-Day Time','Beginning-of-Day Job','End-of-Day Job','Before Pre-Loads (hrs)','Time Check','Job Check','Lunch Check','Truck Switch','Day Group','CP Minutes (all CP sites)','120+ CP Min (day)','CPR Hours','CP Job Today','CPR Flag','OT Flag','Beg. Mileage','End Mileage','Total Miles','Trailer Mileage','WA Mileage','Total Loads','Pre-Loads','Injured?','Employee Initial','Notes','Created On','Supervisor Initial'];
 const LOAD_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Trailer No.','Load #','Load Type','Material','Materials','Equipment','Equipment #s','Drop Box #','Hauled From','Pickup Arrive','Pickup Leave','Hauled To','Drop Arrive','Drop Leave','Ticket #','Cost Code','Cost Code Name','Notes','Job #','Job Name','PM','Certified Payroll','Washington','Minutes on Site','CPR Minutes','CP On-Site Min','CP Drive Min','Total Time (Office)','Charged To','Charge Reason'];
-const JOB_COLS = ['Timecard ID','Date','Driver','Employee #','Job #','Job Name','Address','Cost Code','Cost Code Name','Hours','On-Site Hours','Haul Hours (to/from)','CPR Hours','Certified Payroll','Washington','Minutes on Site (day)','Longest Visit (min)','Over 120 Min'];
-const toCell=L=>isPre(L)?`PRE-LOAD for ${preJobLabel(L)}`:L.to; // Hauled To column on the timecard tabs (no drop off on a pre-load)
+const JOB_COLS = ['Timecard ID','Date','Driver','Employee #','Job #','Job Name','Address','Cost Code','Cost Code Name','Hours','Rounded Hours','Rounding Diff (h)','On-Site Hours','Haul Hours (to/from)','CPR Hours','Certified Payroll','Washington','Minutes on Site (day)','Longest Visit (min)','Over 120 Min'];
+const toCell=L=>isPre(L)?`PRE-LOAD for ${preJobLabel(L)}`:L.to;
+const NO_CC='⚠ none'; // shown in a job table's Cost Code cell when loads had no cost code
+const noCCNote=r=>{ const n=r.loads.map((L,i)=>L.costCode?null:i+1).filter(Boolean); if(!n.length) return '';
+  return `⚠ No cost code on load${n.length>1?'s':''} ${n.join(', ')}: ${n.length>1?'their':'its'} hours are in Hours by Job on the row with Cost Code "${NO_CC}". Add the cost code in the app and resend, or code the hours in payroll.`; }; // Hauled To column on the timecard tabs (no drop off on a pre-load)
 const r2h=x=>Math.round(x*10000)/10000;
 function xDate(iso){ if(!iso) return null; const [y,m,d]=iso.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)); }
 function xTime(t){ const m=toMin(t); return m==null?null:m/1440; }
 function xNum(v){ const n=num(v); return n==null?null:n; }
 function xLocal(iso){ const d=new Date(iso); return new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),d.getHours(),d.getMinutes())); }
 const FMT_DATE='m/d/yyyy', FMT_TIME='h:mm AM/PM';
-function ensureOffice(r){ if(!r.jobHours||r.eodCharged==null||r.lunchAt==null||r.bodCharged==null||r.jobHours.some(o=>o.onSiteHours==null)||r.preGap==null||r.lunchCheck==null||r.otFlag==null||r.cpOver120==null||r.timeCheck==null||r.cprHours==null||r.truckSwitch==null||r.loads.some(L=>!L.alloc)) officeTimes(r); return r; } // older saved timecards
-function dayValues(r){ ensureOffice(r);
-  return [r.id, xDate(r.date), r.driver, r.empNo||'', r.truck, truckType(r.truck), r.trailer, r.dropBoxes||'', xTime(r.start), xTime(r.end), +r.lunch||0, r.lunchWhere||'', +r.down||0, r.totalHours, r.startOfDay??null, r.endOfDay??null, r.bodJob?`${r.bodJob} ${(r.bodCharged||0).toFixed(2)} h`:'', r.eodJob?`${r.eodJob} ${(r.eodCharged||0).toFixed(2)} h`:'', r.preGap?r2h(r.preGap):null, r.timeCheck||'', r.jobCheck||'', r.lunchCheck||'', r.truckSwitch||'', r.dayGroupId||'', r.cpDayMin??null, r.cpOver120||'', r.cprHours??null, r.cpTouched||'', r.cprFlag||'', r.otFlag||'',
+/* Rounded (¼ hr): each line and each job to the nearest quarter hour. When the times add up (Time Check OK), the difference to
+   Total Hours (rounded) is balanced on the end of day; it never goes below 0, the rest comes off the beginning of day, then the
+   last load. Jobs: the end-of-day job first, then the beginning-of-day job. Office files get only the difference, not the rounded hours. */
+function roundPlan(r){ ensureOffice(r);
+  const q=x=>x==null?null:Math.round(x*4)/4, r2=x=>Math.round(x*100)/100, sum=a=>r2(a.reduce((x,y)=>x+(y||0),0));
+  const has=r.loads.length>0, target=q(r.totalHours), ok=has&&r.timeCheck==='OK'&&target!=null;
+  const plain={bod:has?q(r.bodCharged):null, eod:has?q(r.eodCharged):null, loads:r.loads.map(L=>q(L.totalTime)), gap:r.preGap?q(r.preGap):null, down:r.downShort?q(-r.downShort):null, short:r.lunchShort?q(-r.lunchShort):null};
+  const ln={...plain, loads:[...plain.loads]}, uncharged=sum([plain.gap,plain.down,plain.short]);
+  let D=ok?r2(target-sum([ln.bod,ln.eod,...ln.loads])-uncharged):0;
+  const take=v=>{ const nv=Math.max(0,r2((v||0)+D)); D=r2((v||0)+D-nv); return nv; };
+  if(D) ln.eod=take(ln.eod); if(D) ln.bod=take(ln.bod); if(D&&ln.loads.length){ const i=ln.loads.length-1; ln.loads[i]=take(ln.loads[i]); }
+  const pj=r.jobHours.map(o=>q(o.hours)), jobs=[...pj];
+  const eodIdx=r.jobHours.findIndex(o=>o.job===r.eodJob&&(o.costCode||'')===(r.eodCC||'')), bodIdx=r.jobHours.findIndex(o=>o.job===r.bodJob&&(o.costCode||'')===(r.bodCC||''));
+  let Dj=ok?r2(target-uncharged-sum(jobs)):0;
+  [eodIdx,bodIdx].forEach(i=>{ if(!Dj||i<0) return; const nv=Math.max(0,r2(jobs[i]+Dj)); Dj=r2(jobs[i]+Dj-nv); jobs[i]=nv; });
+  const total=sum([ln.bod,ln.eod,...ln.loads,ln.gap,ln.down,ln.short]);
+  return {q, ok, target, plain, lines:ln, jobs, plainJobs:pj, eodIdx, bodIdx, total, jobTotal:sum([...jobs,plain.gap,plain.down,plain.short]),
+    diff:r2(total-(r.timeSum||0)), jobDiff:r.jobHours.map((o,i)=>r2((jobs[i]||0)-(o.hours||0)))};
+}
+const balNote=(was,now,what)=>{ const d=Math.round((now-was)*100)/100; return `${what}charged as ${now.toFixed(2)}: ${Math.abs(d).toFixed(2)} h ${d<0?'subtracted':'added'} to balance the hours`; };
+function ensureOffice(r){ if(!r.jobHours||r.downShort==null||r.downAt==null||r.eodCharged==null||r.lunchAt==null||r.bodCharged==null||r.jobHours.some(o=>o.onSiteHours==null)||r.preGap==null||r.lunchCheck==null||r.otFlag==null||r.cpOver120==null||r.timeCheck==null||r.cprHours==null||r.truckSwitch==null||r.loads.some(L=>!L.alloc)) officeTimes(r); return r; } // older saved timecards
+function dayValues(r){ ensureOffice(r); const P=roundPlan(r);
+  return [r.id, xDate(r.date), r.driver, r.empNo||'', r.truck, truckType(r.truck), r.trailer, r.dropBoxes||'', xTime(r.start), xTime(r.end), +r.lunch||0, r.lunchWhere||'', +r.down||0, r.downWhere||'', r.totalHours, r.loads.length?P.total:null, r.loads.length?P.diff:null, r.startOfDay??null, r.endOfDay??null, r.bodJob?`${r.bodJob} ${(r.bodCharged||0).toFixed(2)} h`:'', r.eodJob?`${r.eodJob} ${(r.eodCharged||0).toFixed(2)} h`:'', r.preGap?r2h(r.preGap):null, r.timeCheck||'', r.jobCheck||'', r.lunchCheck||'', r.truckSwitch||'', r.dayGroupId||'', r.cpDayMin??null, r.cpOver120||'', r.cprHours??null, r.cpTouched||'', r.cprFlag||'', r.otFlag||'',
     xNum(r.begMiles), xNum(r.endMiles), r.totalMiles, xNum(r.trailerMiles), xNum(r.waMiles), r.totalLoads, r.preLoads??0, r.injured, r.initials, r.notes||'', xLocal(r.createdOn), ''];
 }
 function loadValues(r){ ensureOffice(r);
   return r.loads.map((L,i)=>[r.id, xDate(r.date), r.driver, r.empNo||'', r.truck, hasTr(L)?(L.trailer||''):'', i+1, isPre(L)?'Pre-Load':'Haul', hasMat(L)?(L.material||''):'', hasMat(L)?'Yes':'No', hasEq(L)?'Yes':'No', eqNums(L).join(', '), hasBox(L)?(L.box||''):'', L.from, xTime(L.pArrive), xTime(L.pLeave), L.to, xTime(L.dArrive), xTime(L.dLeave),
     L.ticket||'', L.costCode||'', ccInfo(L.costCode).name||'', L.notes||'', L.job||'', L.jobName||'', L.pm||'', L.cp||'', L.wa||'', L.siteMin??null, L.cprMin??null, L.cpOnSiteMin??null, L.cpDriveMin??null, L.totalTime??null, L.chargedTo||'', L.chargeReason||'']);
 }
-function jobValues(r){ ensureOffice(r);
-  return r.jobHours.map(o=>[r.id, xDate(r.date), r.driver, r.empNo||'', o.job||'(none)', o.jobName, o.addr||'', o.costCode, ccInfo(o.costCode).name||'', o.hours, o.onSiteHours??null, o.haulHours??null, o.cprHours??null, o.cp, o.wa||'', o.daySiteMin, o.longest, o.over120]);
+function jobValues(r){ ensureOffice(r); const P=roundPlan(r); // Rounded Hours = this job's ¼ h hours (balanced to Total Hours); Rounding Diff = rounded minus actual
+  return r.jobHours.map((o,i)=>[r.id, xDate(r.date), r.driver, r.empNo||'', o.job||'(none)', o.jobName, o.addr||'', o.costCode, ccInfo(o.costCode).name||'', o.hours, P.jobs[i], P.jobDiff[i], o.onSiteHours??null, o.haulHours??null, o.cprHours??null, o.cp, o.wa||'', o.daySiteMin, o.longest, o.over120]);
 }
 function styleTable(ws, cols){
   ws.columns = cols.map(h=>({header:h, key:h, width:Math.max(11, h.length+3)}));
@@ -1336,6 +1428,7 @@ function styleTable(ws, cols){
   cols.forEach((h,i)=>{ const c=ws.getColumn(i+1);
     if(h==='Date') c.numFmt=FMT_DATE; else if(h==='Created On') c.numFmt='m/d/yyyy h:mm AM/PM';
     else if(/Time$|Arrive|Leave/.test(h) && !/Down|Total|End-of-Day|Beginning-of-Day/.test(h)) c.numFmt=FMT_TIME;
+    else if(h==='Rounding Diff (h)') c.numFmt='+0.00;-0.00;0.00';
     else if(/Hours|hrs\)|Total Time|Beginning-of-Day|End-of-Day/.test(h)) c.numFmt='0.00';
     else if(/Ticket|Cost Code|Truck|Trailer No|Drop Box|Job #|Employee #/.test(h)) c.numFmt='@';
   });
@@ -1344,13 +1437,14 @@ async function buildWorkbook(r){
   if(typeof ExcelJS==='undefined') throw new Error('Excel library not loaded');
   const wb=new ExcelJS.Workbook(); wb.creator='Truck Timecard app'; wb.created=new Date();
   const ws=wb.addWorksheet('Timecard',{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}}});
-  ws.columns=[{width:5},{width:20},{width:24},{width:10},{width:10},{width:24},{width:10},{width:10},{width:13},{width:11},{width:11}];
+  ws.columns=[{width:5},{width:20},{width:24},{width:10},{width:10},{width:24},{width:10},{width:10},{width:13},{width:11},{width:11},{width:11}];
   ensureOffice(r);
+  const rq=x=>x==null||x===''?null:Math.round(x*4)/4; // round to the nearest quarter hour
   const thin={style:'thin',color:{argb:'FF9AA5B1'}}; const box={top:thin,left:thin,bottom:thin,right:thin};
-  ws.mergeCells('A1:K1'); ws.getCell('A1').value=(settings&&settings.company)||'Daily Truck Timecard';
+  ws.mergeCells('A1:L1'); ws.getCell('A1').value=(settings&&settings.company)||'Daily Truck Timecard';
   ws.getCell('A1').font={bold:true,size:16}; ws.getCell('A1').alignment={horizontal:'center'};
-  if(ensureOffice(r).truckSwitch){ ws.mergeCells('A3:K3'); ws.getCell('A3').value=`🔄 Truck switch: ${r.truckSwitch}`; ws.getCell('A3').alignment={horizontal:'center'}; ws.getCell('A3').font={bold:true,color:{argb:'FF2C6AA6'}}; }
-  ws.mergeCells('A2:K2'); ws.getCell('A2').value='Daily Truck Timecard'; ws.getCell('A2').alignment={horizontal:'center'}; ws.getCell('A2').font={size:12,color:{argb:'FF5D6977'}};
+  if(ensureOffice(r).truckSwitch){ ws.mergeCells('A3:L3'); ws.getCell('A3').value=`🔄 Truck switch: ${r.truckSwitch}`; ws.getCell('A3').alignment={horizontal:'center'}; ws.getCell('A3').font={bold:true,color:{argb:'FF2C6AA6'}}; }
+  ws.mergeCells('A2:L2'); ws.getCell('A2').value='Daily Truck Timecard'; ws.getCell('A2').alignment={horizontal:'center'}; ws.getCell('A2').font={size:12,color:{argb:'FF5D6977'}};
   const left=[['Date',xDate(r.date),FMT_DATE],['Driver Name',r.empNo?`${r.driver} (#${r.empNo})`:r.driver],['Start Time',xTime(r.start),FMT_TIME],['End Time',xTime(r.end),FMT_TIME],['Lunch (hrs)',+r.lunch||0],['Down Time (hrs)',+r.down||0],['Total Hours',r.totalHours]];
   const right=[['Truck No.',r.truck],['Trailer No.',r.trailer||''],['Beg. Mileage',xNum(r.begMiles)],['End Mileage',xNum(r.endMiles)],['Total Miles',r.totalMiles],['Trailer Mileage',xNum(r.trailerMiles)],['WA Mileage',xNum(r.waMiles)]];
   left.forEach((p,i)=>{ const rw=4+i;
@@ -1360,35 +1454,55 @@ async function buildWorkbook(r){
     ws.mergeCells(rw,8,rw,10); const d=ws.getCell(rw,8); d.value=q[1]; d.alignment={horizontal:'left'}; d.border={bottom:thin};
   });
   ws.getCell(10,3).font={bold:true,size:13};
-  const H=12, heads=['#','Material','Hauled From','Arrive','Leave','Hauled To','Arrive','Leave','Ticket #','Cost Code','Total Time'];
-  heads.forEach((h,i)=>{ const c=ws.getCell(H,i+1); c.value=h; c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F2A33'}}; c.border=box; c.alignment={horizontal:'center',vertical:'middle'}; });
-  const nRows=Math.max(r.loads.length, 5);
+  const H=12, heads=['#','Material','Hauled From','Arrive','Leave','Hauled To','Arrive','Leave','Ticket #','Cost Code','Total Time','Rounded (¼ hr)'];
+  heads.forEach((h,i)=>{ const c=ws.getCell(H,i+1); c.value=h; c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F2A33'}}; c.border=box; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; });
+  ws.getRow(H).height=30;
+  const nRows=Math.max(r.loads.length, 5), grey={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF1F4'}};
+  // Beginning-of-day row above the loads and end-of-day row below them: mostly empty, just the label, the time and the hours
+  const dayRow=(rw,label,col,time,hrs)=>{ for(let k=1;k<=12;k++){ const c=ws.getCell(rw,k); c.border=box; c.alignment={vertical:'middle'}; if(k>=11){ c.fill=grey; c.numFmt='0.00'; c.alignment={horizontal:'center',vertical:'middle'}; } }
+    ws.mergeCells(rw,2,rw,3); const l=ws.getCell(rw,2); l.value=label; l.font={italic:true,color:{argb:'FF5D6977'}};
+    const t=ws.getCell(rw,col); t.value=time; t.numFmt=FMT_TIME; t.alignment={horizontal:'center',vertical:'middle'};
+    ws.getCell(rw,11).value=hrs; ws.getCell(rw,12).value=rq(hrs); };
+  const has=r.loads.length>0, r2=x=>Math.round(x*100)/100, P=roundPlan(r), RL=P.lines;
+  const bodL=`Beginning of day${r.lunchAt==='bod'?', less lunch':''}${r.downFromBod?', less down time':''} - charged to ${r.bodJob||'no job'}`, eodL=`End of day${r.lunchAt==='eod'?', less lunch':''}${r.downFromEod?', less down time':''} - charged to ${r.eodJob||'no job'}`;
+  dayRow(H+1,bodL,5,xTime(r.start),has?r.bodCharged:null); if(has) ws.getCell(H+1,12).value=RL.bod;
+  dayRow(H+nRows+2,eodL,7,xTime(r.end),has?r.eodCharged:null); if(has) ws.getCell(H+nRows+2,12).value=RL.eod;
+  // explain any Rounded value that isn't just its Total Time rounded (balanced to Total Hours)
+  [[H+1,P.plain.bod,RL.bod],[H+nRows+2,P.plain.eod,RL.eod]].forEach(([rw,was,now])=>{ if(!has||now==null||Math.abs(now-was)<0.001) return;
+    ws.mergeCells(rw,8,rw,10); const n=ws.getCell(rw,8); ws.getRow(rw).height=30;
+    n.value=balNote(was,now,'')+' →'; n.value=n.value.charAt(0).toUpperCase()+n.value.slice(1);
+    n.font={italic:true,size:9,color:{argb:'FF8A4F00'}}; n.alignment={horizontal:'right',vertical:'middle',wrapText:true}; });
+  [[H+1,bodL],[H+nRows+2,eodL]].forEach(([rw,t])=>{ ws.getCell(rw,2).alignment={wrapText:true,vertical:'middle'}; if(t.length>40) ws.getRow(rw).height=28; });
   for(let i=0;i<nRows;i++){
-    const L=r.loads[i]; const rw=H+1+i;
-    const vals=L?[L.lunchH!=null&&r.lunchAt==='load'&&i===r.lunchAfter?`${i+1} 🍴`:i+1,cardCargo(L),L.from,xTime(L.pArrive),xTime(L.pLeave),toCell(L),xTime(L.dArrive),xTime(L.dLeave),L.ticket||'',L.costCode||'',L.totalTime??'']:[i+1,'','','','','','','','','',''];
-    vals.forEach((v,k)=>{ const c=ws.getCell(rw,k+1); c.value=v===''?null:v; c.border=box; if([3,4,6,7].includes(k)) {c.numFmt=FMT_TIME; c.alignment={horizontal:'center'};} if(k===0||k===10) c.alignment={horizontal:'center'}; if(k===8||k===9) c.numFmt='@'; if(k===10){ c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF1F4'}}; c.numFmt='0.00'; } });
+    const L=r.loads[i]; const rw=H+2+i;
+    const mk=(L&&L.lunchH!=null&&r.lunchAt==='load'&&i===r.lunchAfter?'🍴':'')+(L&&r.downAt==='load'&&i===r.downAfter?'⏸':'');
+    const vals=L?[mk?`${i+1} ${mk}`:i+1,cardCargo(L),L.from,xTime(L.pArrive),xTime(L.pLeave),toCell(L),xTime(L.dArrive),xTime(L.dLeave),L.ticket||'',L.costCode||'',L.totalTime??'',RL.loads[i]??'']:[i+1,'','','','','','','','','','',''];
+    vals.forEach((v,k)=>{ const c=ws.getCell(rw,k+1); c.value=v===''?null:v; c.border=box; if([3,4,6,7].includes(k)) {c.numFmt=FMT_TIME; c.alignment={horizontal:'center'};} if(k===0||k>=10) c.alignment={horizontal:'center'}; if(k===8||k===9) c.numFmt='@'; if(k>=10){ c.fill=grey; c.numFmt='0.00'; } });
   }
   let ogEnd=0;
   { // day-time lines under the loads: beginning of day, end of day, down time, lunch not covered, total and a check against Total Hours
-    const grey={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF1F4'}}; let er=H+nRows+1;
-    const dl=(label,val,bold)=>{ ws.mergeCells(er,6,er,10); const l=ws.getCell(er,6); l.value=label; l.alignment={horizontal:'right'}; l.font=bold?{bold:true}:{italic:true,color:{argb:'FF5D6977'}};
-      const c=ws.getCell(er,11); c.value=val; c.numFmt='0.00'; c.alignment={horizontal:'center'}; c.border=box; c.fill=grey; if(bold) c.font={bold:true}; er++; };
-    dl(`Beginning of day (Start Time to first pickup)${r.lunchAt==='bod'?', less lunch':''} - charged to ${r.bodJob||'(no job)'}`, r.loads.length?r.bodCharged:null);
-    dl(`End of day (last load to End Time)${r.lunchAt==='eod'?', less lunch':''} - charged to ${r.eodJob||'(no job)'}`, r.loads.length?r.eodCharged:null);
-    if(r.preGap) dl('Time before pre-loads (last load to pre-load Start) - not charged to a job', r.preGap);
-    if(+r.down) dl('Down time - not charged to a job', -(+r.down));
-    if(r.lunchShort) dl("Lunch not covered (didn't fit where it was taken)", -r.lunchShort);
-    dl('Total (should equal Total Hours)', r.timeSum, true);
-    if(+r.lunch){ ws.mergeCells(er,2,er,11); const u=ws.getCell(er,2); u.alignment={horizontal:'right'};
+    let er=H+nRows+3;
+    const dl=(label,val,bold,rval)=>{ ws.mergeCells(er,6,er,10); const l=ws.getCell(er,6); l.value=label; l.alignment={horizontal:'right'}; l.font=bold?{bold:true}:{italic:true,color:{argb:'FF5D6977'}};
+      [[11,val],[12,rval]].forEach(([col,v])=>{ const c=ws.getCell(er,col); c.value=v; c.numFmt='0.00'; c.alignment={horizontal:'center'}; c.border=box; c.fill=grey; if(bold) c.font={bold:true}; }); er++; };
+    if(r.preGap) dl('Time before pre-loads (last load to pre-load Start) - not charged to a job', r.preGap, false, RL.gap);
+    if(r.downShort) dl("Down time not covered (didn't fit where it was placed)", -r.downShort, false, RL.down);
+    if(r.lunchShort) dl("Lunch not covered (didn't fit where it was taken)", -r.lunchShort, false, RL.short);
+    dl('Total (should equal Total Hours)', r.timeSum, true, P.total);
+    { const i=r.loads.length-1; if(i>=0&&Math.abs((RL.loads[i]||0)-(P.plain.loads[i]||0))>0.001){ ws.mergeCells(er,2,er,12); const u=ws.getCell(er,2); u.alignment={horizontal:'right'};
+      u.value=`Load ${i+1} Rounded: ${balNote(P.plain.loads[i]||0,RL.loads[i]||0,'')} (beginning and end of day were already at 0).`; u.font={italic:true,size:9,color:{argb:'FF8A4F00'}}; er++; } }
+    if(+r.down){ ws.mergeCells(er,2,er,12); const u=ws.getCell(er,2); u.alignment={horizontal:'right'};
+      u.value=`⏸ Down time ${(+r.down).toFixed(2)} h: ${r.downWhere||'-'}${r.downAt==='load'?` (taken out of load ${r.downAfter+1}'s Total Time)`:''}${r.downShort?`; ${r.downShort.toFixed(2)} h didn't fit there`:''}. Not charged to any job.`;
+      u.font={italic:true,color:{argb:'FF5D6977'}}; er++; }
+    if(+r.lunch){ ws.mergeCells(er,2,er,12); const u=ws.getCell(er,2); u.alignment={horizontal:'right'};
       u.value=`🍴 Lunch ${(+r.lunch).toFixed(2)} h: ${r.lunchWhere||'-'}${r.lunchAt==='load'?` (taken out of load ${r.lunchAfter+1}'s Total Time)`:''}. Not charged to any job.`; u.font={italic:true,color:{argb:'FF8A4F00'}}; er++; }
-    ws.mergeCells(er,2,er,11); const k=ws.getCell(er,2); k.alignment={horizontal:'right'};
+    ws.mergeCells(er,2,er,12); const k=ws.getCell(er,2); k.alignment={horizontal:'right'};
     k.value=r.timeCheck==='OK'?'✓ Adds up to Total Hours':`⚠ Time totals don't add up to Total Hours (${r.totalHours}): ${r.timeCheck}`;
     k.font=r.timeCheck==='OK'?{color:{argb:'FF2E7D32'}}:{bold:true,color:{argb:'FFC62828'}};
-    if(r.jobCheck&&r.jobCheck!=='OK'){ er++; ws.mergeCells(er,2,er,11); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚠ ${r.jobCheck}`; u.font={bold:true,color:{argb:'FFC62828'}}; }
-    [r.cprFlag,r.otFlag].filter(Boolean).forEach(f=>{ er++; ws.mergeCells(er,2,er,11); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚑ ${f}`; u.font={bold:true,color:{argb:'FF6B4FA0'}}; });
-    if(r.lunchCheck&&r.lunchCheck!=='OK'){ er++; ws.mergeCells(er,2,er,11); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚠ Lunch check: ${r.lunchCheck}`; u.font={bold:true,color:{argb:'FFC62828'}}; }
+    if(r.jobCheck&&r.jobCheck!=='OK'){ er++; ws.mergeCells(er,2,er,12); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚠ ${r.jobCheck}`; u.font={bold:true,color:{argb:'FFC62828'}}; }
+    [r.cprFlag,r.otFlag].filter(Boolean).forEach(f=>{ er++; ws.mergeCells(er,2,er,12); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚑ ${f}`; u.font={bold:true,color:{argb:'FF6B4FA0'}}; });
+    if(r.lunchCheck&&r.lunchCheck!=='OK'){ er++; ws.mergeCells(er,2,er,12); const u=ws.getCell(er,2); u.alignment={horizontal:'right'}; u.value=`⚠ Lunch check: ${r.lunchCheck}`; u.font={bold:true,color:{argb:'FFC62828'}}; }
     ogEnd=er; }
-  let rw=Math.max(H+nRows+8, ogEnd+2);
+  let rw=Math.max(H+nRows+10, ogEnd+2);
   const line=(label,val)=>{ ws.getCell(rw,2).value=label; ws.getCell(rw,2).font={bold:true}; ws.mergeCells(rw,3,rw,6); ws.getCell(rw,3).value=val; ws.getCell(rw,3).alignment={horizontal:'left',wrapText:true}; rw++; };
   line('Total Loads', r.totalLoads);
   if(r.preLoads) line('Pre-Loads (not in Total Loads)', r.preLoads);
@@ -1405,16 +1519,28 @@ async function buildWorkbook(r){
   }
   // Hours by job & cost code, like the office writes at the bottom of the card
   let jr=rw+5;
-  ['Job #','Job Name','','','Cost Code','Hours','Cert. Payroll','Min. on Site'].forEach((h,k)=>{ if(!h) return; const c=ws.getCell(jr,k+3); c.value=h; c.font={bold:true}; c.border={bottom:thin}; });
+  ['Job #','Job Name','','','Cost Code','Hours','Rounded\n(¼ hr)','Cert. Payroll','Min. on Site'].forEach((h,k)=>{ if(!h) return; const c=ws.getCell(jr,k+3); c.value=h; c.font={bold:true}; c.border={bottom:thin}; c.alignment={horizontal:k>=5?'center':'left',wrapText:true}; });
   ws.mergeCells(jr,4,jr,6);
-  r.jobHours.forEach(o=>{ jr++; ws.getCell(jr,3).value=o.job||'(none)'; ws.getCell(jr,3).numFmt='@'; ws.mergeCells(jr,4,jr,6); ws.getCell(jr,4).value=o.jobName||'';
-    ws.getCell(jr,7).value=o.costCode; ws.getCell(jr,7).numFmt='@'; ws.getCell(jr,8).value=o.hours; ws.getCell(jr,8).numFmt='0.00'; ws.getCell(jr,9).value=o.cp; ws.getCell(jr,10).value=o.daySiteMin;
-    if(o.over120==='Yes'){ ws.getCell(jr,10).font={bold:true,color:{argb:'FFC62828'}}; ws.getCell(jr,11).value='Over 120'; ws.getCell(jr,11).font={bold:true,color:{argb:'FFC62828'}}; } });
-  [['Time before pre-loads (not charged to a job)',r.preGap],['Down time (not charged to a job)',(+r.down||0)?-(+r.down):null],["Lunch not covered (didn't fit where it was taken)",r.lunchShort?-r.lunchShort:null]].forEach(([t,v])=>{
-    if(!v) return; jr++; ws.mergeCells(jr,3,jr,7); ws.getCell(jr,3).value=t; ws.getCell(jr,3).font={italic:true}; ws.getCell(jr,8).value=v; ws.getCell(jr,8).numFmt='0.00'; });
+  // each job's hours rounded to the nearest ¼ h; the end-of-day job (then the beginning-of-day job) balances them to Total Hours (rounded)
+  const jobR=P.jobs, jobAdj=r.jobHours.map((o,i)=>Math.abs((jobR[i]||0)-(P.plainJobs[i]||0))>0.001);
+  r.jobHours.forEach((o,i)=>{ jr++; ws.getCell(jr,3).value=o.job||'(none)'; ws.getCell(jr,3).numFmt='@'; ws.mergeCells(jr,4,jr,6); ws.getCell(jr,4).value=o.jobName||'';
+    ws.getCell(jr,7).value=o.costCode||NO_CC; ws.getCell(jr,7).numFmt='@'; if(!o.costCode) ws.getCell(jr,7).font={bold:true,color:{argb:'FFC62828'}}; ws.getCell(jr,8).value=o.hours; ws.getCell(jr,8).numFmt='0.00';
+    const rc=ws.getCell(jr,9); rc.value=jobR[i]; rc.numFmt=jobAdj[i]?'0.00"*"':'0.00'; rc.font={bold:true}; rc.alignment={horizontal:'center'};
+    ws.getCell(jr,10).value=o.cp; ws.getCell(jr,10).alignment={horizontal:'center'}; ws.getCell(jr,11).value=o.daySiteMin; ws.getCell(jr,11).alignment={horizontal:'center'};
+    if(o.over120==='Yes'){ ws.getCell(jr,11).font={bold:true,color:{argb:'FFC62828'}}; ws.getCell(jr,12).value='Over 120'; ws.getCell(jr,12).font={bold:true,color:{argb:'FFC62828'}}; } });
+  [['Time before pre-loads (not charged to a job)',r.preGap,RL.gap],["Down time not covered (didn't fit where it was placed)",r.downShort?-r.downShort:null,RL.down],["Lunch not covered (didn't fit where it was taken)",r.lunchShort?-r.lunchShort:null,RL.short]].forEach(([t,v,rv])=>{
+    if(!v) return; jr++; ws.mergeCells(jr,3,jr,7); ws.getCell(jr,3).value=t; ws.getCell(jr,3).font={italic:true}; ws.getCell(jr,8).value=v; ws.getCell(jr,8).numFmt='0.00';
+    ws.getCell(jr,9).value=rv; ws.getCell(jr,9).numFmt='0.00'; ws.getCell(jr,9).alignment={horizontal:'center'}; });
+  jr++; ws.mergeCells(jr,3,jr,7); ws.getCell(jr,3).value='Total'; ws.getCell(jr,3).font={bold:true};
+  [[8,r.timeSum],[9,P.jobTotal]].forEach(([col,v])=>{ const c=ws.getCell(jr,col); c.value=r2(v); c.numFmt='0.00'; c.font={bold:true}; c.border={top:thin}; if(col===9) c.alignment={horizontal:'center'}; });
+  r.jobHours.forEach((o,i)=>{ if(!jobAdj[i]) return; jr++; ws.mergeCells(jr,3,jr,12); const n=ws.getCell(jr,3);
+    n.value=`* ${balNote(P.plainJobs[i],jobR[i],`${o.job||'(none)'} ${o.costCode||NO_CC} `)} to Total Hours.`; n.font={italic:true,size:9,color:{argb:'FF8A4F00'}}; });
+  if(noCCNote(r)){ jr++; ws.mergeCells(jr,3,jr,12); const n=ws.getCell(jr,3); n.value=noCCNote(r); n.font={bold:true,size:9,color:{argb:'FFC62828'}}; n.alignment={wrapText:true,vertical:'top'}; ws.getRow(jr).height=26; }
   ws.getCell(jr+2,2).value='Total Time and job hours are filled in by the app: time since the last load, in exact minutes shown as hours. Job hours include beginning of day (first job) and end of day (last job). Lunch is taken out where the driver placed it and is never charged to a job. Adjust as needed.';
   ws.getCell(jr+2,2).font={size:9,italic:true,color:{argb:'FF8A94A0'}};
-  ws.getCell(jr+3,2).value=`Timecard ID: ${r.id} · Created ${new Date(r.createdOn).toLocaleString()}`; ws.getCell(jr+3,2).font={size:9,color:{argb:'FF8A94A0'}};
+  ws.getCell(jr+3,2).value='Rounded (¼ hr): each line and each job to the nearest quarter hour; end of day (and the end-of-day job) takes the difference so the rounded total equals Total Hours, never below 0 (then the beginning of day / beginning-of-day job).';
+  ws.getCell(jr+3,2).font={size:9,italic:true,color:{argb:'FF8A94A0'}};
+  ws.getCell(jr+4,2).value=`Timecard ID: ${r.id} · Created ${new Date(r.createdOn).toLocaleString()}`; ws.getCell(jr+4,2).font={size:9,color:{argb:'FF8A94A0'}};
 
   await buildCalcSheet(wb, r);
   wb.calcProperties.fullCalcOnLoad = true; // Excel recalculates the Calc tab's formulas when the file opens
@@ -1437,26 +1563,29 @@ function siteTotals(r){
    correct a time and everything recalculates. New calculations (overtime, certified payroll
    rates) get added here; the Timecard tab stays as the original. */
 async function buildCalcSheet(wb, r){
-  const ws=wb.addWorksheet('Timecard (Calc)',{properties:{tabColor:{argb:'FF2C6AA6'}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:r.loads.length>12?0:1,printArea:'A1:P200',margins:{left:.3,right:.3,top:.5,bottom:.5,header:.2,footer:.2}}});
-  /* Layout: A-P visible (P = CPR Min), Q a thin gap, R-AE hidden helper columns the formulas use.
+  const ws=wb.addWorksheet('Timecard (Calc)',{properties:{tabColor:{argb:'FF2C6AA6'}},pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:r.loads.length>12?0:1,printArea:'A1:Q200',margins:{left:.3,right:.3,top:.5,bottom:.5,header:.2,footer:.2}}});
+  /* Layout: A-Q visible (O = Rounded ¼ hr, Q = CPR Min), R a thin gap, S-AF hidden helper columns the formulas use.
      Colors: green = safe to change (unlocked), gray = formula (locked), white = from the app (locked),
      pink = job this load is charged to, purple = CPR / overtime flag, red = needs review.
      The sheet is protected with no password (Review > Unprotect Sheet) so formulas can't be typed over by accident. */
-  const X={end:'R',j1:'S',h1:'T',j2:'U',h2:'V',cprF:'W',cprT:'X',fcp:'Y',tcp:'Z',fj:'AA',tj:'AB',gap:'AC',onF:'AD',onT:'AE'};
-  const widths=[5,27,40,10,10,40,10,10,11,11,9,9,11,10,24,8, 2, 9,9,7,9,7,7,7,6,6,9,9,8,8,8];
-  ws.columns=widths.map((w,i)=>({width:w, hidden:i>=17}));
+  const X={end:'S',j1:'T',h1:'U',j2:'V',h2:'W',cprF:'X',cprT:'Y',fcp:'Z',tcp:'AA',fj:'AB',tj:'AC',gap:'AD',onF:'AE',onT:'AF',run:'AG',rnd:'AH'};
+  /* Times are compared like the app does: on an overnight shift (End before Start) a time earlier than Start is the next day (+1).
+     No MOD on time differences, so a load that ends before the previous one, or a first pickup before Start, counts 0 instead of ~24 h. */
+  const nz=t=>`(${t}+IF(AND(ISNUMBER($C$6),ISNUMBER($C$7),$C$7<$C$6,${t}<$C$6),1,0))`;
+  const widths=[5,27,40,10,10,40,10,10,11,11,9,9,12,10,10,24,8, 2, 9,9,7,9,7,7,7,6,6,9,9,8,8,8,9,8];
+  ws.columns=widths.map((w,i)=>({width:w, hidden:i>=18}));
   const argb=a=>({type:'pattern',pattern:'solid',fgColor:{argb:a}});
   const COL={input:'FFDDF3D6', inputHead:'FF2E6B30', formula:'FFE9EEF3', head:'FF1F2A33', band:'FF2C3E50', green:'FFF9D9E1', purple:'FF6B4FA0', red:'FFC62828', helperHead:'FF9AA5B1', note:'FF5D6977'};
   const thin={style:'thin',color:{argb:'FF9AA5B1'}}, box={top:thin,left:thin,bottom:thin,right:thin};
   const red={bold:true,color:{argb:COL.red}}, purple={bold:true,color:{argb:COL.purple}};
   const edit=c=>{ c.fill=argb(COL.input); c.protection={locked:false}; return c; };            // green = safe to change
   const F=(cell,formula,result,fmt)=>{ const c=ws.getCell(cell); c.value={formula, result:result??undefined}; if(fmt) c.numFmt=fmt; c.fill=argb(COL.formula); return c; };
-  const band=(row,text,c1=1,c2=16)=>{ ws.mergeCells(row,c1,row,c2); const c=ws.getCell(row,c1); c.value=text; c.font={bold:true,color:{argb:'FFFFFFFF'},size:11}; c.fill=argb(COL.band); c.alignment={vertical:'middle',indent:1}; ws.getRow(row).height=20; };
+  const band=(row,text,c1=1,c2=17)=>{ ws.mergeCells(row,c1,row,c2); const c=ws.getCell(row,c1); c.value=text; c.font={bold:true,color:{argb:'FFFFFFFF'},size:11}; c.fill=argb(COL.band); c.alignment={vertical:'middle',indent:1}; ws.getRow(row).height=20; };
 
   // ---- title ----
-  ws.mergeCells('A1:P1'); ws.getCell('A1').value=(settings&&settings.company)||'Daily Truck Timecard'; ws.getCell('A1').font={bold:true,size:16,color:{argb:'FFFFFFFF'}}; ws.getCell('A1').fill=argb(COL.band); ws.getCell('A1').alignment={horizontal:'center',vertical:'middle'}; ws.getRow(1).height=28;
-  ws.mergeCells('A2:P2'); ws.getCell('A2').value='Daily Truck Timecard – with calculations'; ws.getCell('A2').alignment={horizontal:'center'}; ws.getCell('A2').font={size:12,color:{argb:COL.note}};
-  if(r.truckSwitch){ ws.mergeCells('A3:P3'); ws.getCell('A3').value=`🔄 Truck switch: ${r.truckSwitch}`; ws.getCell('A3').alignment={horizontal:'center'}; ws.getCell('A3').font={bold:true,color:{argb:'FF2C6AA6'}}; }
+  ws.mergeCells('A1:Q1'); ws.getCell('A1').value=(settings&&settings.company)||'Daily Truck Timecard'; ws.getCell('A1').font={bold:true,size:16,color:{argb:'FFFFFFFF'}}; ws.getCell('A1').fill=argb(COL.band); ws.getCell('A1').alignment={horizontal:'center',vertical:'middle'}; ws.getRow(1).height=28;
+  ws.mergeCells('A2:Q2'); ws.getCell('A2').value='Daily Truck Timecard – with calculations'; ws.getCell('A2').alignment={horizontal:'center'}; ws.getCell('A2').font={size:12,color:{argb:COL.note}};
+  if(r.truckSwitch){ ws.mergeCells('A3:Q3'); ws.getCell('A3').value=`🔄 Truck switch: ${r.truckSwitch}`; ws.getCell('A3').alignment={horizontal:'center'}; ws.getCell('A3').font={bold:true,color:{argb:'FF2C6AA6'}}; }
 
   // ---- header block (same cells as the Timecard tab): green = safe to change ----
   const left=[['Date',xDate(r.date),FMT_DATE,0],['Driver Name',r.empNo?`${r.driver} (#${r.empNo})`:r.driver,null,0],['Start Time',xTime(r.start),FMT_TIME,1],['End Time',xTime(r.end),FMT_TIME,1],['Lunch (hrs)',+r.lunch||0,'0.00',1],['Down Time (hrs)',+r.down||0,'0.00',1],['Total Hours',null,null,0]];
@@ -1471,7 +1600,7 @@ async function buildCalcSheet(wb, r){
   F('H8','IF(OR(H6="",H7=""),"",H7-H6)', r.totalMiles);
 
   // ---- legend (top right) ----
-  ws.mergeCells('L4:P4'); ws.getCell('L4').value='HOW TO READ THIS SHEET'; ws.getCell('L4').font={bold:true,color:{argb:'FFFFFFFF'}}; ws.getCell('L4').fill=argb(COL.band); ws.getCell('L4').alignment={indent:1};
+  ws.mergeCells('L4:Q4'); ws.getCell('L4').value='HOW TO READ THIS SHEET'; ws.getCell('L4').font={bold:true,color:{argb:'FFFFFFFF'}}; ws.getCell('L4').fill=argb(COL.band); ws.getCell('L4').alignment={indent:1};
   [[COL.input,'✎','Green = safe to change: times, lunch, down time, mileage, ticket, material, notes. Totals update.'],
    [COL.formula,'=','Gray = formula (locked). Don\'t type over.'],
    ['FFFFFFFF','','White = from the app: driver, truck, places, job #, cost code. Fix in the app and resend.'],
@@ -1480,24 +1609,24 @@ async function buildCalcSheet(wb, r){
    ['FFFFFFFF','🔒','Sheet is protected (no password): Review > Unprotect Sheet to change anything else.']].forEach(([fill,mark,text],k)=>{
     const rw=5+k, s=ws.getCell(rw,12); s.value=mark||null; s.fill=argb(fill); s.border=box; s.alignment={horizontal:'center',vertical:'middle'};
     if(mark==='⚑') s.font=purple;
-    ws.mergeCells(rw,13,rw,16); const t=ws.getCell(rw,13); t.value=text; t.font={size:9}; t.alignment={wrapText:true,vertical:'middle'}; ws.getRow(rw).height=24; });
+    ws.mergeCells(rw,13,rw,17); const t=ws.getCell(rw,13); t.value=text; t.font={size:9}; t.alignment={wrapText:true,vertical:'middle'}; ws.getRow(rw).height=24; });
 
   // ---- loads table ----
   const H=12; band(11,'LOADS   (✎ green columns are safe to change; pink = the job each load is charged to)');
-  const heads=['#','Material ✎','Hauled From','Arrive ✎','Leave ✎','Hauled To','Arrive ✎','Leave ✎','Ticket # ✎','Cost Code','Job #','Cert. Payroll','Min. on Site','Total Time','Charged To','CPR Min',
-    '','Load End','Job 1','Hrs 1','Job 2','Hrs 2','CPR From','CPR To','From CP','To CP','From Job','To Job','Pre-Load Gap','On-Site From','On-Site To'];
-  heads.forEach((h,i)=>{ if(!h) return; const c=ws.getCell(H,i+1); c.value=h; const helper=i>=17, ed=h.includes('✎');
+  const heads=['#','Material ✎','Hauled From','Arrive ✎','Leave ✎','Hauled To','Arrive ✎','Leave ✎','Ticket # ✎','Cost Code','Job #','Cert. Payroll','Min. on Site','Total Time','Rounded (¼ hr)','Charged To','CPR Min',
+    '','Load End','Job 1','Hrs 1','Job 2','Hrs 2','CPR From','CPR To','From CP','To CP','From Job','To Job','Pre-Load Gap','On-Site From','On-Site To','Last End','Rounded'];
+  heads.forEach((h,i)=>{ if(!h) return; const c=ws.getCell(H,i+1); c.value=h; const helper=i>=18, ed=h.includes('✎');
     c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill=argb(helper?COL.helperHead:ed?COL.inputHead:COL.head); c.border=box; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; });
-  ws.getCell(11,18).value='HELPER COLUMNS – used by the formulas, don\'t edit (normally hidden)'; ws.getCell(11,18).font={italic:true,size:9,color:{argb:COL.note}};
+  ws.getCell(11,19).value='HELPER COLUMNS – used by the formulas, don\'t edit (normally hidden)'; ws.getCell(11,19).font={italic:true,size:9,color:{argb:COL.note}};
   ws.getRow(H).height=30;
   const nRows=Math.max(r.loads.length,5), first=H+1, last=H+nRows;
   const sites=siteTotals(r), bod=last+1, eod=last+2, gapR=last+3, brk=last+4, shortR=last+5, tot=last+6, chk=last+7, jck=last+8, rw0=last+11,
     jrBand=rw0+11, jrHead=rw0+12, jobFirst=jrHead+1, jobLast=jrHead+r.jobHours.length, bodJ=jobLast+1, eodJ=jobLast+2, gapJ=jobLast+3, brkRow=jobLast+4, jobTot=jobLast+5,
-    siteBand=jobLast+7, siteHead=jobLast+8, siteFirst=siteHead+1, siteTotal=siteHead+sites.length+1,
+    siteBand=jobLast+8, siteHead=jobLast+9, siteFirst=siteHead+1, siteTotal=siteHead+sites.length+1,
     cpBand=siteTotal+2, cpRow=siteTotal+3, cpHrsRow=cpRow+1, otRow=cpHrsRow+1;
   const R=(k,rw)=>`${X[k]}${rw}`, rng=col=>`$${col}$${first}:$${col}$${last}`;
   // Lunch (C8) comes out of the time where the driver placed it; G = hidden cell holding that time before lunch
-  const calcAt=r.lunchAt||(r.loads.length?'eod':''), G=`${X.end}${shortR}`;
+  const calcAt=r.lunchAt||(r.loads.length?'eod':''), G=`${X.end}${shortR}`, G2=`${X.end}${gapR}`, nmR=normFor(r), RP=roundPlan(r); let runEnd=null;
   for(let i=0;i<nRows;i++){
     const L=r.loads[i], rw=first+i;
     const vals=L?[i+1,cardCargo(L),L.from,xTime(L.pArrive),xTime(L.pLeave),toCell(L),xTime(L.dArrive),xTime(L.dLeave),L.ticket||'',L.costCode||'',L.job||'',L.cp||'']:[i+1,'','','','','','','','','','',''];
@@ -1506,36 +1635,44 @@ async function buildCalcSheet(wb, r){
     if(L){ const jobs=L.alloc.filter(x=>x.job).map(x=>x.job);
       [[3,L.from],[6,isPre(L)?L.preJob:L.to]].forEach(([col,txt])=>{ if(jobs.includes(jobOf(txt))&&L.alloc.find(x=>x.job===jobOf(txt)).h>0){ const c=ws.getCell(rw,col); c.fill=argb(COL.green); c.font={bold:true}; } });
       if(isPre(L)) ws.getCell(rw,1).font={bold:true,color:{argb:COL.purple}}; }
-    const end=L?(()=>{ const t=L.dLeave||L.dArrive||L.pLeave||L.pArrive; return t?xTime(t):null; })():null;
-    // Load End helper: when the load finished (last time entered)
-    F(R('end',rw),`IF(COUNT(D${rw},E${rw},G${rw},H${rw})=0,"",IF(ISNUMBER(H${rw}),H${rw},IF(ISNUMBER(G${rw}),G${rw},IF(ISNUMBER(E${rw}),E${rw},D${rw}))))`, end, FMT_TIME);
-    const ft=`IF(ISNUMBER(D${rw}),D${rw},IF(ISNUMBER(E${rw}),E${rw},IF(ISNUMBER(G${rw}),G${rw},H${rw})))`;
-    const prevEnd=`$${X.end}$${H}:${X.end}${rw-1}`, base=`IF(COUNT(${prevEnd})=0,${ft},MAX(${prevEnd}))`;
+    const end=L?(()=>{ const t=L.dLeave||L.dArrive||L.pLeave||L.pArrive, m=t?nmR(t):null; return m==null?null:m/1440; })():null;
+    if(end!=null) runEnd=end;
+    // Load End helper: when the load finished (last time entered, next day on an overnight shift); Last End carries the latest one down the rows
+    const rawEnd=`IF(ISNUMBER(H${rw}),H${rw},IF(ISNUMBER(G${rw}),G${rw},IF(ISNUMBER(E${rw}),E${rw},D${rw})))`;
+    F(R('end',rw),`IF(COUNT(D${rw},E${rw},G${rw},H${rw})=0,"",${nz(rawEnd)})`, end, FMT_TIME);
+    F(R('run',rw), rw===first?`IF(${R('end',rw)}="","",${R('end',rw)})`:`IF(${R('end',rw)}<>"",${R('end',rw)},${R('run',rw-1)})`, runEnd??undefined, FMT_TIME);
+    const ft=nz(`IF(ISNUMBER(D${rw}),D${rw},IF(ISNUMBER(E${rw}),E${rw},IF(ISNUMBER(G${rw}),G${rw},H${rw})))`);
+    const prevRun=rw===first?null:R('run',rw-1), base=prevRun?`IF(${prevRun}="",${ft},${prevRun})`:ft;
     const inJ=col=>`OR(AND(${R('j1',rw)}<>"",ISNUMBER(SEARCH(${R('j1',rw)},${col}${rw}))),AND(${R('j2',rw)}<>"",ISNUMBER(SEARCH(${R('j2',rw)},${col}${rw}))))`;
     // M: minutes at the job site(s) on this load
     F(`M${rw}`,`IF(AND(${R('j1',rw)}="",${R('j2',rw)}=""),"",ROUND(1440*(IF(AND(${inJ('C')},ISNUMBER(D${rw}),ISNUMBER(E${rw})),MOD(E${rw}-D${rw},1),0)+IF(AND(${inJ('F')},ISNUMBER(G${rw}),ISNUMBER(H${rw})),MOD(H${rw}-G${rw},1),0)),0))`, L&&L.alloc.some(x=>x.job)?L.siteMin:undefined).alignment={horizontal:'center'};
     // N: Total Time = time since the previous load finished (load 1 from its own first time); a pre-load counts Start to End only
-    const lunchHere=!!L&&calcAt==='load'&&i===r.lunchAfter;
+    const lunchHere=!!L&&calcAt==='load'&&i===r.lunchAfter, downHere=!!L&&r.downAt==='load'&&i===r.downAfter;
+    const Gx=lunchHere?G:downHere?G2:null; // hidden cell holding this load's time before lunch / down time come out
+    const cut=(lunchHere?'-C8':'')+(downHere?'-N(C9)':'');
     if(isPre(L)){
-      F(`N${rw}`,`IF(OR(NOT(ISNUMBER(D${rw})),NOT(ISNUMBER(E${rw}))),"",MOD(E${rw}-D${rw},1)*24)`, L.totalTime??undefined, '0.00').alignment={horizontal:'center'};
-      const gapX=`IF(OR(NOT(ISNUMBER(D${rw})),COUNT(${prevEnd})=0),0,MOD(D${rw}-MAX(${prevEnd}),1)*24)`;
-      if(lunchHere){ F(G,gapX,(L.preGap||0)+(L.lunchH||0),'0.00'); F(R('gap',rw),`MAX(0,${G}-C8)`, L.preGap||0, '0.00'); }
+      F(`N${rw}`,`IF(OR(NOT(ISNUMBER(D${rw})),NOT(ISNUMBER(E${rw}))),"",MAX(0,${nz(`E${rw}`)}-${nz(`D${rw}`)})*24)`, L.totalTime??undefined, '0.00').alignment={horizontal:'center'};
+      const gapX=prevRun?`IF(OR(NOT(ISNUMBER(D${rw})),${prevRun}=""),0,MAX(0,${nz(`D${rw}`)}-${prevRun})*24)`:'0';
+      if(Gx){ F(Gx,gapX,(L.preGap||0)+(L.lunchH||0)+(L.downH||0),'0.00'); F(R('gap',rw),`MAX(0,${Gx}${cut})`, L.preGap||0, '0.00'); }
       else F(R('gap',rw),gapX, L.preGap||0, '0.00');
-    } else if(lunchHere){ // lunch taken before this load: out of its Total Time
-      F(G,`IF(${R('end',rw)}="",0,MOD(${R('end',rw)}-${base},1)*24)`, (L.totalTime||0)+(L.lunchH||0), '0.00');
-      const c=F(`N${rw}`,`IF(${R('end',rw)}="","",MAX(0,${G}-C8))`, L.totalTime, '0.00'); c.alignment={horizontal:'center'}; c.fill=argb('FFFFE3B8');
-      ws.getCell(rw,1).value=`${i+1} 🍴`;
-    } else F(`N${rw}`,`IF(${R('end',rw)}="","",MOD(${R('end',rw)}-${base},1)*24)`, L?L.totalTime:undefined, '0.00').alignment={horizontal:'center'};
+    } else if(Gx){ // lunch and/or down time on this load: out of its Total Time
+      F(Gx,`IF(${R('end',rw)}="",0,MAX(0,${R('end',rw)}-${base})*24)`, (L.totalTime||0)+(L.lunchH||0)+(L.downH||0), '0.00');
+      const c=F(`N${rw}`,`IF(${R('end',rw)}="","",MAX(0,${Gx}${cut}))`, L.totalTime, '0.00'); c.alignment={horizontal:'center'}; c.fill=argb('FFFFE3B8');
+      ws.getCell(rw,1).value=`${i+1} ${lunchHere?'🍴':''}${downHere?'⏸':''}`;
+    } else F(`N${rw}`,`IF(${R('end',rw)}="","",MAX(0,${R('end',rw)}-${base})*24)`, L?L.totalTime:undefined, '0.00').alignment={horizontal:'center'};
     ws.getCell(`N${rw}`).font={bold:true};
     if(L){ const [a1,a2]=L.alloc;
       // Job 1 / Hrs 1 (and Job 2 / Hrs 2 on a job-to-job load, split at Pickup Leave)
       ws.getCell(R('j1',rw)).value=a1.job||null; ws.getCell(R('j1',rw)).numFmt='@';
       if(a2){ ws.getCell(R('j2',rw)).value=a2.job; ws.getCell(R('j2',rw)).numFmt='@';
-        F(R('h1',rw),`IF(N${rw}="","",IF(ISNUMBER(E${rw}),MIN(N${rw},MAX(0,MOD(E${rw}-${base},1)*24)),0))`, a1.h, '0.00');
+        // lunch taken before this load comes out of the part before Pickup Leave (G = the load's time before lunch, G-N = lunch taken here)
+        F(R('h1',rw), Gx
+          ? `IF(N${rw}="","",IF(ISNUMBER(E${rw}),MAX(0,MIN(${Gx},MAX(0,${nz(`E${rw}`)}-${base})*24)-(${Gx}-N${rw})),0))`
+          : `IF(N${rw}="","",IF(ISNUMBER(E${rw}),MIN(N${rw},MAX(0,${nz(`E${rw}`)}-${base})*24),0))`, a1.h, '0.00');
         F(R('h2',rw),`IF(N${rw}="","",N${rw}-${R('h1',rw)})`, a2.h, '0.00'); }
       else F(R('h1',rw),`IF(N${rw}="","",N${rw})`, a1.h, '0.00');
       // O: Charged To, readable: "226762", or "226770 0.25 h + 226762 0.80 h" on a split load
-      F(`O${rw}`,`IF(${R('j1',rw)}="","(no job)",IF(${R('j2',rw)}="",${R('j1',rw)},${R('j1',rw)}&" "&TEXT(${R('h1',rw)},"0.00")&" h + "&${R('j2',rw)}&" "&TEXT(${R('h2',rw)},"0.00")&" h"))`, a2?`${a1.job||'(no job)'} ${a1.h.toFixed(2)} h + ${a2.job} ${a2.h.toFixed(2)} h`:(a1.job||'(no job)')).alignment={horizontal:'center'};
+      F(`P${rw}`,`IF(${R('j1',rw)}="","(no job)",IF(${R('j2',rw)}="",${R('j1',rw)},${R('j1',rw)}&" "&TEXT(${R('h1',rw)},"0.00")&" h + "&${R('j2',rw)}&" "&TEXT(${R('h2',rw)},"0.00")&" h"))`, a2?`${a1.job||'(no job)'} ${a1.h.toFixed(2)} h + ${a2.job} ${a2.h.toFixed(2)} h`:(a1.job||'(no job)')).alignment={horizontal:'center'};
       const fj=jobOf(L.from), tj=jobOf(L.to), fcp=!isPre(L)&&!!fj&&jobInfo(fj).cp, tcp=!!tj&&jobInfo(tj).cp;
       ws.getCell(R('fcp',rw)).value=fcp?'Yes':'No'; ws.getCell(R('tcp',rw)).value=tcp?'Yes':'No';
       ws.getCell(R('fj',rw)).value=fj||null; ws.getCell(R('tj',rw)).value=tj||null; ws.getCell(R('fj',rw)).numFmt='@'; ws.getCell(R('tj',rw)).numFmt='@';
@@ -1547,38 +1684,70 @@ async function buildCalcSheet(wb, r){
       const chg=j=>!!j&&L.alloc.some(x=>x.job===j);
       F(R('onF',rw), !isPre(L)&&chg(fj)?`ROUND(1440*${both('D','E')},0)`:'0', !isPre(L)&&chg(fj)?mins0(L.pArrive,L.pLeave):0);
       F(R('onT',rw), !isPre(L)&&chg(tj)?`ROUND(1440*${both('G','H')},0)`:'0', !isPre(L)&&chg(tj)?mins0(L.dArrive,L.dLeave):0);
-      const p=F(`P${rw}`,`IF(AND(${R('fcp',rw)}<>"Yes",${R('tcp',rw)}<>"Yes"),"",${R('cprF',rw)}+${R('cprT',rw)})`, (fcp||tcp)?L.cprMin:''); p.alignment={horizontal:'center'}; if(L.cprMin) p.font=purple; }
-    ['M','N','O','P'].forEach(col=>{ const c=ws.getCell(`${col}${rw}`); c.border=box; if(!c.fill||!L) c.fill=argb(COL.formula); });
+      const p=F(`Q${rw}`,`IF(AND(${R('fcp',rw)}<>"Yes",${R('tcp',rw)}<>"Yes"),"",${R('cprF',rw)}+${R('cprT',rw)})`, (fcp||tcp)?L.cprMin:''); p.alignment={horizontal:'center'}; if(L.cprMin) p.font=purple; }
+    // O: Total Time rounded to the nearest quarter hour
+    F(R('rnd',rw),`IF(N${rw}="",0,ROUND(N${rw}*4,0)/4)`, L&&L.totalTime!=null?Math.round(L.totalTime*4)/4:0, '0.00');
+    F(`O${rw}`, i===r.loads.length-1?`IF(N${rw}="","",MAX(0,${R('rnd',rw)}+${X.end}${bod}))`:`IF(N${rw}="","",${R('rnd',rw)})`, L&&L.totalTime!=null&&RP.lines.loads[i]!=null?RP.lines.loads[i]:undefined, '0.00').alignment={horizontal:'center'};
+    ['M','N','O','P','Q'].forEach(col=>{ const c=ws.getCell(`${col}${rw}`); c.border=box; if(!c.fill||!L) c.fill=argb(COL.formula); });
   }
   // ---- day-time lines (nothing is adjusted) ----
   const ftFirst=`IF(ISNUMBER(D${first}),D${first},IF(ISNUMBER(E${first}),E${first},IF(ISNUMBER(G${first}),G${first},H${first})))`;
   const dayLine=(row,label,formula,val,bold)=>{ ws.mergeCells(row,7,row,13); const l=ws.getCell(row,7); l.value=label; l.alignment={horizontal:'right'};
     l.font=bold?{bold:true}:{italic:true,color:{argb:COL.note}}; const c=F(`N${row}`,formula,val,'0.00'); c.alignment={horizontal:'center'}; c.border=box; if(bold) c.font={bold:true}; };
-  const bodBlank=`OR(C6="",COUNT(D${first}:H${first})=0)`, bodX=`MOD(${ftFirst}-C6,1)*24`;
-  const eodBlank=`OR(C7="",COUNT(${X.end}${first}:${X.end}${last})=0)`, eodX=`MOD(C7-MAX(${X.end}${first}:${X.end}${last}),1)*24`;
-  if(calcAt==='bod') F(G,`IF(${bodBlank},0,${bodX})`, r.startOfDay||0, '0.00');
-  if(calcAt==='eod') F(G,`IF(${eodBlank},0,${eodX})`, r.endOfDay||0, '0.00');
-  dayLine(bod,`Beginning of day (Start Time to first pickup)${calcAt==='bod'?', less lunch':''} - charged to ${r.bodJob||'(no job)'}`,`IF(${bodBlank},"",${calcAt==='bod'?`MAX(0,${G}-C8)`:bodX})`, r.loads.length?r.bodCharged:undefined);
-  dayLine(eod,`End of day (last load to End Time)${calcAt==='eod'?', less lunch':''} - charged to ${r.eodJob||'(no job)'}`,`IF(${eodBlank},"",${calcAt==='eod'?`MAX(0,${G}-C8)`:eodX})`, r.loads.length?r.eodCharged:undefined);
+  // like the app: Start to first time / last load's end to End; the raw value (may be negative) feeds the lunch math, the line itself is never below 0
+  const bodBlank=`OR(C6="",COUNT(D${first}:H${first})=0)`, bodRaw=`(${nz(ftFirst)}-C6)*24`, bodX=`MAX(0,${bodRaw})`;
+  const eodBlank=`OR(C7="",COUNT(${X.end}${first}:${X.end}${last})=0)`, eodRaw=`(C7+IF(AND(ISNUMBER(C6),C7<C6),1,0)-${R('run',last)})*24`, eodX=`MAX(0,${eodRaw})`;
+  if(calcAt==='bod') F(G,`IF(${bodBlank},0,${bodRaw})`, r.startOfDay||0, '0.00');
+  if(calcAt==='eod') F(G,`IF(${eodBlank},0,${eodRaw})`, r.endOfDay||0, '0.00');
+  // hidden helpers: beginning / end of day after lunch (T), then down time (C9) off the end of day first (T on the down row), then the beginning of day (U)
+  F(R('j1',eod),`IF(${eodBlank},0,${calcAt==='eod'?`MAX(0,${G}-C8)`:eodX})`, (r.eodCharged||0)+(r.downFromEod||0), '0.00');
+  F(R('j1',bod),`IF(${bodBlank},0,${calcAt==='bod'?`MAX(0,${G}-C8)`:bodX})`, (r.bodCharged||0)+(r.downFromBod||0), '0.00');
+  // down time comes out where the driver placed it: end of day (T on the down row), beginning of day (U), or a load (V); cards with no placement: end, then beginning
+  const dAt=r.downAt||'', dL=dAt==='load'?r.loads[r.downAfter]:null, dLunch=dL&&r.lunchAt==='load'&&r.lunchAfter===r.downAfter;
+  F(R('j1',brk),(dAt==='eod'||dAt==='legacy')?`MIN(N(C9),${R('j1',eod)})`:'0', r.downFromEod||0, '0.00');
+  F(R('h1',brk),dAt==='bod'?`MIN(N(C9),${R('j1',bod)})`:dAt==='legacy'?`MIN(N(C9)-${R('j1',brk)},${R('j1',bod)})`:'0', r.downFromBod||0, '0.00');
+  F(R('j2',brk),dL?`MIN(N(C9),MAX(0,${dLunch?G:G2}${dLunch?'-C8':''}))`:'0', r.downFromLoad||0, '0.00');
+  dayLine(bod,`Beginning of day (Start Time to first pickup)${calcAt==='bod'?', less lunch':''}${dAt==='bod'||dAt==='legacy'?', less down time':''} - charged to ${r.bodJob||'(no job)'}`,`IF(${bodBlank},"",${R('j1',bod)}-${R('h1',brk)})`, r.loads.length?r.bodCharged:undefined);
+  dayLine(eod,`End of day (last load to End Time)${calcAt==='eod'?', less lunch':''}${dAt==='eod'||dAt==='legacy'?', less down time':''} - charged to ${r.eodJob||'(no job)'}`,`IF(${eodBlank},"",${R('j1',eod)}-${R('j1',brk)})`, r.loads.length?r.eodCharged:undefined);
   dayLine(gapR,'Time before pre-loads (last load to pre-load Start) - not charged to a job',`SUM(${X.gap}${first}:${X.gap}${last})`, r.preGap||0);
-  dayLine(brk,'Down time - not charged to a job',`-C9`, -(+r.down||0));
+  dayLine(brk,"Down time not covered (didn't fit where it was placed)",`-(N(C9)-${R('j1',brk)}-${R('h1',brk)}-${R('j2',brk)})`, -(r.downShort||0));
   dayLine(shortR,"Lunch not covered (didn't fit where it was taken)", calcAt?`-MAX(0,C8-${G})`:'0', -(r.lunchShort||0));
   dayLine(tot,'Total (should equal Total Hours)',`SUM(N${first}:N${shortR})`, r.timeSum, true);
-  ws.mergeCells(chk,2,chk,16); const ck=ws.getCell(chk,2); ck.alignment={horizontal:'right'};
+  { const PL=RP.plain, RL=RP.lines;
+    // AH = each line rounded; S{tot} = what's left to balance to Total Hours (rounded); end of day takes it (never below 0), leftover in S{eod};
+    // then the beginning of day, leftover in S{bod}; then the last load (above)
+    const rdh=row=>`IF(N${row}="",0,ROUND(N${row}*4,0)/4)`;
+    [[bod,PL.bod],[eod,PL.eod],[gapR,PL.gap||0],[brk,PL.down||0],[shortR,PL.short||0]].forEach(([row,v])=>F(R('rnd',row),rdh(row),v??0,'0.00'));
+    const D0=RP.ok?Math.round((RP.target-[PL.bod,PL.eod,...PL.loads,PL.gap,PL.down,PL.short].reduce((a,x)=>a+(x||0),0))*100)/100:0;
+    F(`${X.end}${tot}`,`IF(AND(COUNT(${X.end}${first}:${X.end}${last})>0,ABS(N${tot}-C10)<0.01),ROUND(C10*4,0)/4-SUM(${R('rnd',first)}:${R('rnd',shortR)}),0)`, D0, '0.00');
+    const L1=r.loads.length?Math.round(((PL.eod||0)+D0-(RL.eod||0))*100)/100:D0, L2=r.loads.length?Math.round(((PL.bod||0)+L1-(RL.bod||0))*100)/100:L1;
+    F(`${X.end}${eod}`,`IF(N${eod}="",${X.end}${tot},${R('rnd',eod)}+${X.end}${tot}-O${eod})`, L1, '0.00');
+    F(`${X.end}${bod}`,`IF(N${bod}="",${X.end}${eod},${R('rnd',bod)}+${X.end}${eod}-O${bod})`, L2, '0.00');
+    const oc=(row,f,v,bold)=>{ const c=F(`O${row}`,f,v??undefined,'0.00'); c.alignment={horizontal:'center'}; c.border=box; if(bold) c.font={bold:true}; };
+    oc(eod,`IF(N${eod}="","",MAX(0,${R('rnd',eod)}+${X.end}${tot}))`, RL.eod);
+    oc(bod,`IF(N${bod}="","",MAX(0,${R('rnd',bod)}+${X.end}${eod}))`, RL.bod);
+    [[gapR,RL.gap||0],[brk,RL.down||0],[shortR,RL.short||0]].forEach(([row,v])=>oc(row,`IF(N${row}="","",${R('rnd',row)})`,v));
+    oc(tot,`SUM(O${first}:O${shortR})`, RP.total, true);
+    // note beside a balanced beginning / end of day
+    [[eod,PL.eod,RL.eod],[bod,PL.bod,RL.bod]].forEach(([row,was,now])=>{ ws.mergeCells(row,16,row,17); const n=ws.getCell(row,16);
+      n.value={formula:`IF(OR(N${row}="",O${row}=""),"",IF(ABS(O${row}-${R('rnd',row)})<0.001,"","← Charged as "&TEXT(O${row},"0.00")&": "&TEXT(ABS(O${row}-${R('rnd',row)}),"0.00")&" h "&IF(O${row}<${R('rnd',row)},"subtracted","added")&" to balance the hours"))`,
+        result: was!=null&&now!=null&&Math.abs(now-was)>0.001?'← C'+balNote(was,now,'').slice(1):''};
+      n.font={italic:true,size:9,color:{argb:'FF8A4F00'}}; n.alignment={vertical:'middle',wrapText:true}; }); }
+  ws.mergeCells(chk,2,chk,17); const ck=ws.getCell(chk,2); ck.alignment={horizontal:'right'};
   ck.value={formula:`IF(C10="","",IF(ABS(N${tot}-C10)<0.01,"✓ Adds up to Total Hours","⚠ Time totals don't add up: lines total "&TEXT(N${tot},"0.00")&" h but Total Hours is "&C10&" h (off by "&TEXT(N${tot}-C10,"+0.00;-0.00")&" h). Review / reconcile."))`,
     result: r.timeCheck==='OK'?'✓ Adds up to Total Hours':(r.timeCheck?`⚠ Time totals don't add up: lines total ${r.timeSum.toFixed(2)} h but Total Hours is ${r.totalHours} h (off by ${r.timeDiff>0?'+':''}${(r.timeDiff||0).toFixed(2)} h). Review / reconcile.`:'')};
   ck.font={bold:true,color:{argb:'FF2E7D32'}};
   ws.addConditionalFormatting({ref:`B${chk}`, rules:[{type:'expression', priority:1, formulae:[`LEFT($B$${chk},1)="⚠"`], style:{font:{bold:true,color:{argb:COL.red}}, fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFDECEA'}}}}]});
-  ws.mergeCells(bod,2,shortR,5); ws.getCell(bod,2).value='Pink Hauled From / Hauled To = the job this load\'s time is charged to. Reasons are under "How each load was charged" at the bottom.'+(+r.lunch?`\n🍴 Lunch (C8, ${(+r.lunch).toFixed(2)} h): ${r.lunchWhere||'-'}${calcAt==='load'?`, taken out of load ${r.lunchAfter+1}'s Total Time (orange)`:''}. Not charged to any job.`:'');
+  ws.mergeCells(bod,2,shortR,5); ws.getCell(bod,2).value='Pink Hauled From / Hauled To = the job this load\'s time is charged to. Reasons are under "How each load was charged" at the bottom.'+(+r.lunch?`\n🍴 Lunch (C8, ${(+r.lunch).toFixed(2)} h): ${r.lunchWhere||'-'}${calcAt==='load'?`, taken out of load ${r.lunchAfter+1}'s Total Time (orange)`:''}. Not charged to any job.`:'')+(+r.down?`\n⏸ Down time (C9, ${(+r.down).toFixed(2)} h): ${r.downWhere||'-'}${r.downAt==='load'?`, taken out of load ${r.downAfter+1}'s Total Time (orange)`:''}. Not charged to any job.`:'');
   ws.getCell(bod,2).font={size:9,italic:true,color:{argb:'FFA8325E'}}; ws.getCell(bod,2).alignment={wrapText:true,vertical:'top'};
-  ws.mergeCells(jck,2,jck,16); const jk=ws.getCell(jck,2); jk.alignment={horizontal:'right'};
+  ws.mergeCells(jck,2,jck,17); const jk=ws.getCell(jck,2); jk.alignment={horizontal:'right'};
   const warnLines=[r.jobCheck&&r.jobCheck!=='OK'?r.jobCheck:'', r.lunchCheck&&r.lunchCheck!=='OK'?`Lunch check: ${r.lunchCheck}`:''].filter(Boolean);
   if(warnLines.length){ jk.value=warnLines.map(t=>`⚠ ${t}`).join('    '); jk.font=red; }
   // ---- sign-off ----
   band(rw0-1,'SIGN-OFF');
   let rw=rw0;
   const line=(label,set,editable)=>{ ws.getCell(rw,2).value=label+(editable?' ✎':''); ws.getCell(rw,2).font={bold:true}; ws.mergeCells(rw,3,rw,6); const c=ws.getCell(rw,3); set(c); c.alignment={horizontal:'left',wrapText:true}; c.border=box; if(editable) edit(c); rw++; };
-  line('Total Loads', c=>{ c.value={formula:`COUNTA(B${first}:B${last})-COUNTIF(F${first}:F${last},"PRE-LOAD*")`, result:r.totalLoads}; c.fill=argb(COL.formula); });
+  line('Total Loads', c=>{ c.value={formula:`COUNTA(C${first}:C${last})-COUNTIF(F${first}:F${last},"PRE-LOAD*")`, result:r.totalLoads}; c.fill=argb(COL.formula); });
   line('Pre-Loads (not in Total Loads)', c=>{ c.value={formula:`COUNTIF(F${first}:F${last},"PRE-LOAD*")`, result:r.preLoads||0}; c.fill=argb(COL.formula); });
   line('Injured on the job?', c=>{ c.value=r.injured; if(r.injured==='Yes') c.font=red; });
   line('Employee Initial', c=>c.value=r.initials||'');
@@ -1588,33 +1757,50 @@ async function buildCalcSheet(wb, r){
   ws.getCell(rw,2).value="Driver's Signature"; ws.getCell(rw,2).font={bold:true};
   if(r.signature && r.signature.startsWith('data:image/png')){ const id=wb.addImage({base64:r.signature,extension:'png'}); ws.addImage(id,{tl:{col:2,row:rw-1},ext:{width:260,height:70}}); }
   // ---- hours by job & cost code ----
-  band(jrBand,'HOURS BY JOB   (loads + beginning of day on the first job + end of day less lunch on the last job)');
+  band(jrBand,'HOURS BY JOB   (loads + beginning of day on the first job + end of day on the last job; lunch is never charged to a job)');
   let jr=jrHead;
-  ['Job #','Job Name','','','Cost Code','Hours','Cert. Payroll','Min. on Site','120+ CP?','Washington','CPR Hours','On-Site Hrs','Haul Hrs'].forEach((h,k)=>{ if(!h) return; const c=ws.getCell(jr,k+3); c.value=h; c.font={bold:true}; c.border={bottom:thin}; c.alignment={horizontal:'center',wrapText:true}; });
+  ['Job #','Job Name','','','Cost Code','Hours','Rounded (¼ hr)','Cert. Payroll','Min. on Site','120+ CP?','Washington','CPR Hours','On-Site Hrs','Haul Hrs'].forEach((h,k)=>{ if(!h) return; const c=ws.getCell(jr,k+3); c.value=h; c.font={bold:true}; c.border={bottom:thin}; c.alignment={horizontal:'center',wrapText:true}; });
   ws.mergeCells(jr,4,jr,6);
+  const eodJR=RP.eodIdx>=0?jobFirst+RP.eodIdx:null, bodJR=RP.bodIdx>=0?jobFirst+RP.bodIdx:null;
+  const DJ0=RP.ok?Math.round((RP.target-[RP.plain.gap,RP.plain.down,RP.plain.short].reduce((a,x)=>a+(x||0),0)-RP.plainJobs.reduce((a,x)=>a+(x||0),0))*100)/100:0;
+  if(r.jobHours.length) F(`${X.end}${jobTot}`,`IF(ABS(H${jobTot}-C10)<0.01,ROUND(C10*4,0)/4-N(I${bodJ})-N(I${eodJ})-N(I${gapJ})-SUMPRODUCT(ROUND(H${jobFirst}:H${jobLast}*4,0)/4),0)`, DJ0, '0.00');
   r.jobHours.forEach(o=>{ jr++;
-    const jobCrit=o.job?`C${jr}`:'""', ccCrit=`G${jr}`;
+    const jobCrit=o.job?`C${jr}`:'""', ccCrit=`IF(OR(G${jr}="",G${jr}="${NO_CC}"),"=",G${jr})`  /* "=" matches loads with no cost code */;
     ws.getCell(jr,3).value=o.job||null; ws.getCell(jr,3).numFmt='@';
     ws.mergeCells(jr,4,jr,6); ws.getCell(jr,4).value=o.job?(o.jobName||''):'(no job # on these loads)';
-    ws.getCell(jr,7).value=o.costCode||null; ws.getCell(jr,7).numFmt='@';
-    // + beginning of day on the first job hauled to, + end of day less lunch on the last job (job and cost code fixed from the app)
+    ws.getCell(jr,7).value=o.costCode||NO_CC; ws.getCell(jr,7).numFmt='@'; if(!o.costCode) ws.getCell(jr,7).font={bold:true,color:{argb:COL.red}};
+    // + beginning of day on the first job hauled to, + end of day on the last job (job and cost code fixed from the app)
     const isBod=r.loads.length&&o.job===r.bodJob&&(o.costCode||'')===r.bodCC, isEod=r.loads.length&&o.job===r.eodJob&&(o.costCode||'')===r.eodCC;
     F(`H${jr}`,`SUMIFS(${rng(X.h1)},${rng(X.j1)},${jobCrit},${rng('J')},${ccCrit})+SUMIFS(${rng(X.h2)},${rng(X.j2)},${jobCrit},${rng('J')},${ccCrit})${isBod?`+N(N${bod})`:''}${isEod?`+N(N${eod})`:''}`, o.hours, '0.00').font={bold:true};
-    ws.getCell(jr,9).value=o.cp||null; ws.getCell(jr,9).alignment={horizontal:'center'};
-    F(`J${jr}`, o.job?`ROUND(1440*(SUMPRODUCT(ISNUMBER(SEARCH(C${jr},${rng('C')}))*ISNUMBER(${rng('D')})*ISNUMBER(${rng('E')})*MOD(${rng('E')}-${rng('D')},1))+SUMPRODUCT(ISNUMBER(SEARCH(C${jr},${rng('F')}))*ISNUMBER(${rng('G')})*ISNUMBER(${rng('H')})*MOD(${rng('H')}-${rng('G')},1))),0)`:'0', o.daySiteMin).alignment={horizontal:'center'};
-    F(`K${jr}`,`IF(AND(I${jr}="Yes",$H$${cpRow}>=120),"⚑ 120+","")`, o.over120==='Yes'?'⚑ 120+':'').font=purple;
-    ws.getCell(jr,12).value=o.wa||null; ws.getCell(jr,12).alignment={horizontal:'center'}; if(o.wa==='Yes') ws.getCell(jr,12).font={bold:true,color:{argb:'FF2C6AA6'}};
-    F(`M${jr}`, o.job?`(SUMIFS(${rng(X.cprF)},${rng(X.fj)},C${jr},${rng('J')},${ccCrit})+SUMIFS(${rng(X.cprT)},${rng(X.tj)},C${jr},${rng('J')},${ccCrit}))/60`:'0', o.cprHours, '0.00').font=o.cprHours?purple:{};
-    F(`N${jr}`, o.job?`(SUMIFS(${rng(X.onF)},${rng(X.fj)},C${jr},${rng('J')},${ccCrit})+SUMIFS(${rng(X.onT)},${rng(X.tj)},C${jr},${rng('J')},${ccCrit}))/60`:'0', o.onSiteHours, '0.00');
-    F(`O${jr}`, `MAX(0,H${jr}-N${jr})`, o.haulHours, '0.00');
+    ws.getCell(jr,10).value=o.cp||null; ws.getCell(jr,10).alignment={horizontal:'center'};
+    F(`K${jr}`, o.job?`ROUND(1440*(SUMPRODUCT(ISNUMBER(SEARCH(C${jr},${rng('C')}))*ISNUMBER(${rng('D')})*ISNUMBER(${rng('E')})*MOD(${rng('E')}-${rng('D')},1))+SUMPRODUCT(ISNUMBER(SEARCH(C${jr},${rng('F')}))*ISNUMBER(${rng('G')})*ISNUMBER(${rng('H')})*MOD(${rng('H')}-${rng('G')},1))),0)`:'0', o.daySiteMin).alignment={horizontal:'center'};
+    F(`L${jr}`,`IF(AND(J${jr}="Yes",$H$${cpRow}>=120),"⚑ 120+","")`, o.over120==='Yes'?'⚑ 120+':'').font=purple;
+    ws.getCell(jr,13).value=o.wa||null; ws.getCell(jr,13).alignment={horizontal:'center'}; if(o.wa==='Yes') ws.getCell(jr,13).font={bold:true,color:{argb:'FF2C6AA6'}};
+    F(`N${jr}`, o.job?`(SUMIFS(${rng(X.cprF)},${rng(X.fj)},C${jr},${rng('J')},${ccCrit})+SUMIFS(${rng(X.cprT)},${rng(X.tj)},C${jr},${rng('J')},${ccCrit}))/60`:'0', o.cprHours, '0.00').font=o.cprHours?purple:{};
+    F(`O${jr}`, o.job?`(SUMIFS(${rng(X.onF)},${rng(X.fj)},C${jr},${rng('J')},${ccCrit})+SUMIFS(${rng(X.onT)},${rng(X.tj)},C${jr},${rng('J')},${ccCrit}))/60`:'0', o.onSiteHours, '0.00');
+    F(`P${jr}`, `MAX(0,H${jr}-O${jr})`, o.haulHours, '0.00');
+    // I: job hours rounded to the nearest quarter hour; the end-of-day job (then the beginning-of-day job) balances the column to Total Hours (¼ h), never below 0
+    { const ji=jr-jobFirst, rq=`ROUND(H${jr}*4,0)/4`;
+      let f=rq; if(jr===eodJR) f=`MAX(0,${rq}+${X.end}${jobTot})`; else if(jr===bodJR) f=`MAX(0,${rq}+${eodJR?`${X.end}${eodJR}`:`${X.end}${jobTot}`})`;
+      F(`I${jr}`,f,RP.jobs[ji],'0.00');
+      if(jr===eodJR) F(`${X.end}${jr}`,`${rq}+${X.end}${jobTot}-I${jr}`, Math.round(((RP.plainJobs[ji]||0)+DJ0-(RP.jobs[ji]||0))*100)/100,'0.00'); }
+    ws.getCell(`I${jr}`).font={bold:true}; ws.getCell(`I${jr}`).alignment={horizontal:'center'};
   });
-  [[bodJ,'Time before pre-loads (not charged to a job)',`N${gapR}`,r.preGap||0],[eodJ,'Down time (not charged to a job)',`-C9`,-(+r.down||0)],[gapJ,'Lunch not covered (see Lunch Check)',`N${shortR}`,-(r.lunchShort||0)]]
-    .forEach(([row,t,f,v])=>{ ws.mergeCells(row,3,row,7); ws.getCell(row,3).value=t; ws.getCell(row,3).font={italic:true,color:{argb:COL.note}}; F(`H${row}`,f,v??undefined,'0.00'); });
+  [[bodJ,'Time before pre-loads (not charged to a job)',`N${gapR}`,r.preGap||0],[eodJ,"Down time not covered (didn't fit where it was placed)",`N${brk}`,-(r.downShort||0)],[gapJ,'Lunch not covered (see Lunch Check)',`N${shortR}`,-(r.lunchShort||0)]]
+    .forEach(([row,t,f,v])=>{ ws.mergeCells(row,3,row,7); ws.getCell(row,3).value=t; ws.getCell(row,3).font={italic:true,color:{argb:COL.note}}; F(`H${row}`,f,v??undefined,'0.00');
+      F(`I${row}`,`ROUND(H${row}*4,0)/4`, v==null?undefined:Math.round(v*4)/4,'0.00').alignment={horizontal:'center'}; });
   ws.mergeCells(jobTot,3,jobTot,7); ws.getCell(jobTot,3).value='Total (should equal Total Hours)'; ws.getCell(jobTot,3).font={bold:true};
   F(`H${jobTot}`,`SUM(H${jobFirst}:H${brkRow})`, r.timeSum, '0.00').font={bold:true}; ws.getCell(`H${jobTot}`).border={top:thin};
-  ws.mergeCells(jobTot,9,jobTot,12); const jt=ws.getCell(jobTot,9);
+  F(`I${jobTot}`,`SUM(I${jobFirst}:I${brkRow})`, r.timeCheck==='OK'&&r.loads.length?Math.round(r.totalHours*4)/4:Math.round((r.jobHours.reduce((a,o)=>a+Math.round((o.hours||0)*4)/4,0)+[r.preGap||0,-(+r.down||0),-(r.lunchShort||0)].reduce((a,x)=>a+Math.round(x*4)/4,0))*100)/100, '0.00').font={bold:true}; ws.getCell(`I${jobTot}`).border={top:thin}; ws.getCell(`I${jobTot}`).alignment={horizontal:'center'};
+  ws.mergeCells(jobTot,10,jobTot,13); const jt=ws.getCell(jobTot,10);
   jt.value={formula:`IF(C10="","",IF(ABS(H${jobTot}-C10)<0.01,"✓ = Total Hours","⚠ Doesn't match Total Hours - reconcile"))`, result:r.timeCheck==='OK'?'✓ = Total Hours':(r.timeCheck?"⚠ Doesn't match Total Hours - reconcile":'')};
   jt.font={bold:true,color:{argb:r.timeCheck==='OK'?'FF2E7D32':COL.red}};
+  { const rows=[eodJR,bodJR].filter((x,i,a)=>x&&a.indexOf(x)===i);
+    if(rows.length){ ws.mergeCells(jobTot+1,3,jobTot+1,16); const n=ws.getCell(jobTot+1,3);
+      const one=er=>`IF(ABS(I${er}-ROUND(H${er}*4,0)/4)<0.001,"","* "&C${er}&" "&IF(G${er}="","${NO_CC}",G${er})&" charged as "&TEXT(I${er},"0.00")&": "&TEXT(ABS(I${er}-ROUND(H${er}*4,0)/4),"0.00")&" h "&IF(I${er}<ROUND(H${er}*4,0)/4,"subtracted","added")&" to balance the hours to Total Hours.   ")`;
+      const res=rows.map(er=>{ const i=er-jobFirst, o=r.jobHours[i]; return Math.abs((RP.jobs[i]||0)-(RP.plainJobs[i]||0))>0.001?`* ${balNote(RP.plainJobs[i],RP.jobs[i],`${o.job||'(none)'} ${o.costCode||NO_CC} `)} to Total Hours.   `:''; }).join('');
+      n.value={formula:`TRIM(${rows.map(one).join('&')})`, result:res.trim()}; n.font={italic:true,size:9,color:{argb:'FF8A4F00'}}; } }
+  if(noCCNote(r)){ ws.mergeCells(jobTot+2,3,jobTot+2,16); const n=ws.getCell(jobTot+2,3); n.value=noCCNote(r); n.font={bold:true,size:9,color:{argb:COL.red}}; n.alignment={wrapText:true,vertical:'top'}; ws.getRow(jobTot+2).height=26; }
   // ---- minutes by site ----
   band(siteBand,'MINUTES BY SITE   (arrive to leave at each place, pickups and drop-offs added together)');
   jr=siteHead;
@@ -1637,34 +1823,35 @@ async function buildCalcSheet(wb, r){
   band(cpBand,'CERTIFIED PAYROLL & OVERTIME FLAGS   (no pay math; flags for the office)');
   ws.mergeCells(cpRow,3,cpRow,7); ws.getCell(cpRow,3).value='Minutes at certified payroll sites today (all CP sites)'; ws.getCell(cpRow,3).font={bold:true};
   F(`H${cpRow}`, sites.length?`SUMIFS(${sr('H')},${sr('J')},"Yes")`:'0', r.cpDayMin).font={bold:true}; ws.getCell(`H${cpRow}`).alignment={horizontal:'center'};
-  ws.mergeCells(cpRow,9,cpRow,16);
+  ws.mergeCells(cpRow,9,cpRow,17);
   F(`I${cpRow}`,`IF(H${cpRow}>=120,"⚑ 120+ : CPR rates apply (time on CP sites only)","Under 120 : no CPR today")`, r.cpOver120==='Yes'?'⚑ 120+ : CPR rates apply (time on CP sites only)':'Under 120 : no CPR today').font=r.cpOver120==='Yes'?purple:{bold:true};
   ws.mergeCells(cpHrsRow,3,cpHrsRow,7); ws.getCell(cpHrsRow,3).value='CPR hours today (only when 120+: time on CP sites only)'; ws.getCell(cpHrsRow,3).font={bold:true};
-  F(`H${cpHrsRow}`, `SUM(P${first}:P${last})/60`, r.cprHours, '0.00').font=r.cprHours?purple:{bold:true}; ws.getCell(`H${cpHrsRow}`).alignment={horizontal:'center'};
+  F(`H${cpHrsRow}`, `SUM(Q${first}:Q${last})/60`, r.cprHours, '0.00').font=r.cprHours?purple:{bold:true}; ws.getCell(`H${cpHrsRow}`).alignment={horizontal:'center'};
   ws.mergeCells(otRow,3,otRow,7); ws.getCell(otRow,3).value='Daily overtime (CPR job today and over 8 h)'; ws.getCell(otRow,3).font={bold:true};
   F(`H${otRow}`,`IF(AND(COUNTIF(L${first}:L${last},"*Yes*")>0,N(C10)>8),C10-8,0)`, r.otFlag?Math.round((r.totalHours-8)*100)/100:0, '0.00').font=r.otFlag?purple:{bold:true}; ws.getCell(`H${otRow}`).alignment={horizontal:'center'};
-  ws.mergeCells(otRow,9,otRow,16);
+  ws.mergeCells(otRow,9,otRow,17);
   F(`I${otRow}`,`IF(H${otRow}>0,"⚑ Daily OT: hours over 8 on a CPR job day ("&H${cpRow}&" min on CP sites)","No daily OT flag (weekly OT is done by the office)")`, r.otFlag?`⚑ Daily OT: hours over 8 on a CPR job day (${r.cpDayMin} min on CP sites)`:'No daily OT flag (weekly OT is done by the office)').font=r.otFlag?purple:{bold:true};
   // ---- in words ----
   jr=otRow+2; band(jr,'HOW EACH LOAD WAS CHARGED');
-  const say=(label,text,font)=>{ jr++; ws.getCell(jr,2).value=label; ws.getCell(jr,2).font={bold:true}; ws.mergeCells(jr,3,jr,16); const c=ws.getCell(jr,3); c.value=text; c.alignment={wrapText:true,vertical:'top'}; if(font) c.font=font; };
+  const say=(label,text,font)=>{ jr++; ws.getCell(jr,2).value=label; ws.getCell(jr,2).font={bold:true}; ws.mergeCells(jr,3,jr,17); const c=ws.getCell(jr,3); c.value=text; c.alignment={wrapText:true,vertical:'top'}; if(font) c.font=font; };
   const h2=v=>v==null?'?':(+v).toFixed(2);
   r.loads.forEach((L,i)=>say(`Load ${i+1}`, `${L.chargedTo}  —  ${L.chargeReason}${L.cprMin?`  CPR ${L.cprMin} min.`:''}${[jobOf(L.from),jobOf(L.to)].some(j=>j&&jobInfo(j).inactive)?'  (inactive job)':''}`));
   if(r.loads.length){ say('Beginning of day', `${h2(r.startOfDay)} h  —  ${r.bodReason}`); say('End of day', `${h2(r.endOfDay)} h  —  ${r.eodReason}`); }
   if(r.loads.some(isPre)) say('Before pre-loads', `${h2(r.preGap)} h  —  ${r.preGapReason}`);
-  say('Lunch / down', `Lunch ${+r.lunch||0} h: ${r.lunchWhere||'none'}${r.lunchAt==='load'?` (taken out of load ${r.lunchAfter+1}'s Total Time)`:r.lunchAt==='bod'?' (taken out of the beginning of day)':r.lunchAt==='eod'?' (taken out of the end of day)':''}${r.lunchShort?`; ${r.lunchShort.toFixed(2)} h of it didn't fit there`:''}. Never charged to a job. Down time ${+r.down||0} h is subtracted and not charged to any job. Load times are left as they happened.`);
+  say('Lunch / down', `Lunch ${+r.lunch||0} h: ${r.lunchWhere||'none'}${r.lunchAt==='load'?` (taken out of load ${r.lunchAfter+1}'s Total Time)`:r.lunchAt==='bod'?' (taken out of the beginning of day)':r.lunchAt==='eod'?' (taken out of the end of day)':''}${r.lunchShort?`; ${r.lunchShort.toFixed(2)} h of it didn't fit there`:''}. Never charged to a job. Down time ${+r.down||0} h${+r.down?`: ${r.downWhere||'-'}${r.downAt==='load'?` (taken out of load ${r.downAfter+1}'s Total Time)`:''}${r.downShort?`; ${r.downShort.toFixed(2)} h didn't fit there`:''}`:''}; never charged to a job. Load times are left as they happened.`);
   say('Time check', r.timeCheck==='OK'?`Beginning of day + loads${r.preGap?' + time before pre-loads':''} + end of day, with lunch taken out where it was placed and down time subtracted, adds up to Total Hours.`
       :`Beginning of day + loads + end of day − lunch/down = ${h2(r.timeSum)} h, but Total Hours is ${h2(r.totalHours)} h. No numbers were changed. Review / reconcile.`, r.timeCheck==='OK'?undefined:red);
+  say('Rounded (¼ hr)', `Each line (O) and each job (I in Hours by Job) is rounded to the nearest quarter hour. ${r.timeCheck==='OK'?'To make both rounded totals equal Total Hours rounded to ¼ h, the end of day (and the end-of-day job) takes the difference; it never goes below 0, the rest comes off the beginning of day (and the beginning-of-day job).':'The times don\'t add up yet, so nothing is adjusted to force the rounded totals.'}`);
   say('Certified payroll', r.cpOver120==='Yes'
       ? `⚑ CPR rates apply: ${r.cpDayMin} minutes on certified payroll sites today (120 or more), so time on those sites counts (driving doesn't). CPR hours: ${h2(r.cprHours)}.`
       : `${r.cpDayMin} minutes on certified payroll sites today (under 120), so no CPR today.`, r.cpOver120==='Yes'?purple:undefined);
   say('Overtime', r.otFlag?`⚑ ${r.otFlag}. Total Hours ${h2(r.totalHours)}.`:(r.cpTouched==='Yes'?`CPR job today but ${h2(r.totalHours)} h (8 or less): no daily OT.`:'No CPR job today: overtime is counted by the week (office).'), r.otFlag?purple:undefined);
   if(r.jobCheck&&r.jobCheck!=='OK') say('Job check', `⚠ ${r.jobCheck}`, red);
-  if(r.lunchCheck&&r.lunchCheck!=='OK') say('Lunch check', `⚠ ${r.lunchCheck}. Lunch is taken at the end of the day, so it should fit between the last load and End Time.`, red);
+  if(r.lunchCheck&&r.lunchCheck!=='OK') say('Lunch check', `⚠ ${r.lunchCheck}. The lunch should fit in the gap where the driver placed the 🍴 Lunch entry; the part that doesn't is on the "Lunch not covered" line.`, red);
   if(r.truckSwitch) say('Truck switch', `${r.truckSwitch}. The other timecard for this day has the same Day Group ID (${r.dayGroupId}). The office Combine page checks the day's totals across both.`, {bold:true,color:{argb:'FF2C6AA6'}});
   ws.getCell(jr+2,2).value='Green ✎ cells are safe to change: times, Start/End, lunch, down time, mileage, ticket, material, notes, supervisor initial. Everything gray recalculates. Places, job numbers and cost codes come from the app; change those in the app and resend, because the job totals are built from them. Total Time = time since the previous load finished (load 1 from its Pickup Arrive; a pre-load counts its Start to End only), exact minutes shown as hours, never adjusted. CPR Min = only when the day has 120+ minutes on CP sites: time on CP sites only, no driving (pre-loads never count). On-Site Hrs / Haul Hrs by job: on-site time at the job vs. the rest of its hours (driving to/from, loading, pre-loads). Charged To: a load with one job goes to that job; a job-to-job load is split at Pickup Leave (before = first job, drive and drop-off = receiving job). If the lines don\'t add up to Total Hours, the timecard is flagged, not adjusted.';
   ws.getCell(jr+2,2).font={size:9,italic:true,color:{argb:'FF8A94A0'}};
-  ws.mergeCells(jr+2,2,jr+2,16); ws.getCell(jr+2,2).alignment={wrapText:true,vertical:'top'}; ws.getRow(jr+2).height=52;
+  ws.mergeCells(jr+2,2,jr+2,17); ws.getCell(jr+2,2).alignment={wrapText:true,vertical:'top'}; ws.getRow(jr+2).height=52;
   ws.getCell(jr+3,2).value=`Timecard ID: ${r.id} · Created ${new Date(r.createdOn).toLocaleString()}`; ws.getCell(jr+3,2).font={size:9,color:{argb:'FF8A94A0'}};
   // lock formulas and app values; green cells stay unlocked. No password: Review > Unprotect Sheet.
   await ws.protect('', {selectLockedCells:true, selectUnlockedCells:true, formatColumns:true, formatRows:true, formatCells:false, insertRows:false, deleteRows:false});
@@ -1683,8 +1870,8 @@ function openMenu(){
     s.append(el('div',{class:'lbl'},'My defaults'), prof);
     s.append(el('div',{class:'lbl',style:'margin-top:16px'},'Recent timecards'));
     const ul=el('ul',{class:'hist'});
-    if(!history.length) ul.append(el('li',null,el('div',null,el('small',null,'None yet'))));
-    history.forEach(h=>ul.append(el('li',null,
+    if(!sentHistory.length) ul.append(el('li',null,el('div',null,el('small',null,'None yet'))));
+    sentHistory.forEach(h=>ul.append(el('li',null,
       el('div',null, `${fmtDate(h.date)} · Truck ${h.truck}`, el('small',null,`${h.totalHours??'—'} hrs · ${h.totalLoads} loads${h.sentAt?' · '+(h.how==='downloaded'?'downloaded ':'shared ')+new Date(h.sentAt).toLocaleString([], {month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}):''}`)),
       el('span',{class:'tag '+(h.status==='sent'?'sent':'notsent')}, h.status==='sent'?'Sent':'Not sent'),
       el('button',{class:'linkbtn',onclick:()=>resend(h)},'Send again'))));

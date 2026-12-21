@@ -76,9 +76,9 @@
 <script src="exceljs.min.js"></script>
 <script>
 "use strict";
-const DAY_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Truck Type','Trailer No.','Drop Boxes','Start Time','End Time','Lunch (hrs)','Lunch Taken','Down Time (hrs)','Total Hours','Beginning-of-Day Time','End-of-Day Time','Beginning-of-Day Job','End-of-Day Job','Before Pre-Loads (hrs)','Time Check','Job Check','Lunch Check','Truck Switch','Day Group','CP Minutes (all CP sites)','120+ CP Min (day)','CPR Hours','CP Job Today','CPR Flag','OT Flag','Beg. Mileage','End Mileage','Total Miles','Trailer Mileage','WA Mileage','Total Loads','Pre-Loads','Injured?','Employee Initial','Notes','Created On','Supervisor Initial'];
+const DAY_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Truck Type','Trailer No.','Drop Boxes','Start Time','End Time','Lunch (hrs)','Lunch Taken','Down Time (hrs)','Down Taken','Total Hours','Rounded Hours','Rounding Diff (h)','Beginning-of-Day Time','End-of-Day Time','Beginning-of-Day Job','End-of-Day Job','Before Pre-Loads (hrs)','Time Check','Job Check','Lunch Check','Truck Switch','Day Group','CP Minutes (all CP sites)','120+ CP Min (day)','CPR Hours','CP Job Today','CPR Flag','OT Flag','Beg. Mileage','End Mileage','Total Miles','Trailer Mileage','WA Mileage','Total Loads','Pre-Loads','Injured?','Employee Initial','Notes','Created On','Supervisor Initial'];
 const LOAD_COLS = ['Timecard ID','Date','Driver','Employee #','Truck No.','Trailer No.','Load #','Load Type','Material','Materials','Equipment','Equipment #s','Drop Box #','Hauled From','Pickup Arrive','Pickup Leave','Hauled To','Drop Arrive','Drop Leave','Ticket #','Cost Code','Cost Code Name','Notes','Job #','Job Name','PM','Certified Payroll','Washington','Minutes on Site','CPR Minutes','CP On-Site Min','CP Drive Min','Total Time (Office)','Charged To','Charge Reason'];
-const JOB_COLS = ['Timecard ID','Date','Driver','Employee #','Job #','Job Name','Address','Cost Code','Cost Code Name','Hours','On-Site Hours','Haul Hours (to/from)','CPR Hours','Certified Payroll','Washington','Minutes on Site (day)','Longest Visit (min)','Over 120 Min'];
+const JOB_COLS = ['Timecard ID','Date','Driver','Employee #','Job #','Job Name','Address','Cost Code','Cost Code Name','Hours','Rounded Hours','Rounding Diff (h)','On-Site Hours','Haul Hours (to/from)','CPR Hours','Certified Payroll','Washington','Minutes on Site (day)','Longest Visit (min)','Over 120 Min'];
 const TIME_COLS = new Set(['Start Time','End Time','Pickup Arrive','Pickup Leave','Drop Arrive','Drop Leave']);
 const TEXT_COLS = new Set(['Truck No.','Trailer No.','Drop Box #','Drop Boxes','Ticket #','Cost Code','Job #','Employee #']);
 const EXCEL_EPOCH = Date.UTC(1899,11,30);
@@ -117,7 +117,6 @@ function fmtTime(f){ if(typeof f!=='number') return f??''; let m=Math.round(f*14
 function show(col, v){ if(TIME_COLS.has(col)) return fmtTime(v); if(col==='Date') return fmtDate(v); if(col==='Created On') return fmtDateTime(v); return v??''; }
 
 async function addFiles(files){
-  const msgs=$('#msgs');
   for(const f of files){
     if(!/\.xlsx$/i.test(f.name)){ msg(`${f.name}: not an Excel (.xlsx) file — skipped`,true); continue; }
     try{
@@ -125,12 +124,16 @@ async function addFiles(files){
       const dws=wb.getWorksheet('Day')||wb.getWorksheet('Timecards'), lws=wb.getWorksheet('Loads'), jws=wb.getWorksheet('Job Hours');
       if(!dws){ msg(`${f.name}: doesn't look like a timecard file (no "Day" sheet) — skipped`,true); continue; }
       const drows=readTable(dws), lrows=lws?readTable(lws):[], jrows=jws?readTable(jws):[];
-      let added=0, dup=0;
+      let dup=0;
       for(const d of drows){
         const id=d['Timecard ID']; if(!id) continue;
         const prev=days.get(id);
         if(prev){ dup++; const newer=(d['Created On']||0) >= (prev.row['Created On']||0); if(!newer) continue; }
-        days.set(id,{row:d,file:f.name}); loads.set(id, lrows.filter(l=>l['Timecard ID']===id)); jobs.set(id, jrows.filter(l=>l['Timecard ID']===id)); added++;
+        const q=x=>Math.round(x*4)/4, r2=x=>Math.round(x*100)/100, jr=jrows.filter(l=>l['Timecard ID']===id);
+        // files from before v1.23.9 have no rounded hours: fill them from plain ¼ h rounding (no balancing)
+        if(d['Rounded Hours']==null&&typeof d['Total Hours']==='number'){ d['Rounded Hours']=q(d['Total Hours']); d['Rounding Diff (h)']=r2(q(d['Total Hours'])-d['Total Hours']); }
+        jr.forEach(l=>{ if(l['Rounded Hours']==null&&typeof l['Hours']==='number'){ l['Rounded Hours']=q(l['Hours']); l['Rounding Diff (h)']=r2(q(l['Hours'])-l['Hours']); } });
+        days.set(id,{row:d,file:f.name}); loads.set(id, lrows.filter(l=>l['Timecard ID']===id)); jobs.set(id, jr);
       }
       if(dup) msg(`${f.name}: ${dup} timecard(s) were already added — kept the newest copy`);
     }catch(e){ msg(`${f.name}: couldn't read this file (${e.message})`,true); }
@@ -223,6 +226,7 @@ function styleSheet(ws, cols){
     const c=ws.getColumn(i+1);
     if(h==='Date') c.numFmt='m/d/yyyy'; else if(h==='Created On') c.numFmt='m/d/yyyy h:mm AM/PM';
     else if(TIME_COLS.has(h)) c.numFmt='h:mm AM/PM'; else if(TEXT_COLS.has(h)) c.numFmt='@';
+    else if(h==='Rounding Diff (h)') c.numFmt='+0.00;-0.00;0.00';
     else if(/Hours|hrs\)|Total Time|Beginning-of-Day|End-of-Day/.test(h)) c.numFmt='0.00'; });
   ws.views=[{state:'frozen',ySplit:1}]; ws.autoFilter={from:{row:1,column:1},to:{row:1,column:cols.length}};
 }
@@ -248,16 +252,18 @@ async function downloadXlsx(){
   sps.forEach(sp=>{ const r=sdw.addRow([sp.driver,sp.date,sp.cards.length,sp.trucks,sp.ranges,sp.hours,sp.breaks,sp.overlap?'Yes':'No',sp.cpMin,sp.combined120?'Yes':'No',sp.cprCards,sp.cprDay,sp.dayOT||null,sp.notes.join(' ')]);
     r.getCell(14).font={bold:true,color:{argb:'FFC62828'}}; r.getCell(14).alignment={wrapText:true,vertical:'top'}; if(sp.overlap) r.getCell(8).font={bold:true,color:{argb:'FFC62828'}}; });
   // Totals per job & cost code
-  const jt=wb.addWorksheet('Hours by Job'); const jcols=['Job #','Job Name','Cost Code','Certified Payroll','Washington','Hours','On-Site Hours','Haul Hours (to/from)','CPR Hours','Driver-Days','Days 120+ CP Min']; styleSheet(jt,jcols);
-  const byJob=new Map(); allJobs().forEach(l=>{ const k=(l['Job #']||'')+'|'+(l['Cost Code']||''); const o=byJob.get(k)||{job:l['Job #']||'',name:l['Job Name']||'',cc:l['Cost Code']||'',cp:l['Certified Payroll']||'',wa:l['Washington']||'',h:0,cpr:0,n:0,over:0};
-    o.h+=+l['Hours']||0; o.on=(o.on||0)+(+l['On-Site Hours']||0); o.haul=(o.haul||0)+(+l['Haul Hours (to/from)']||0); o.cpr+=+l['CPR Hours']||0; o.n++; if(l['Over 120 Min']==='Yes') o.over++; if(!o.name&&l['Job Name']) o.name=l['Job Name']; byJob.set(k,o); });
+  const jt=wb.addWorksheet('Hours by Job'); const jcols=['Job #','Job Name','Cost Code','Certified Payroll','Washington','Hours','Rounded Hours','Rounding Diff (h)','On-Site Hours','Haul Hours (to/from)','CPR Hours','Driver-Days','Days 120+ CP Min']; styleSheet(jt,jcols);
+  // a driver-day = one driver on one date (two timecards from a truck switch are still one day)
+  const dayKey=(drv,dt)=>`${drv||''}|${dt instanceof Date?dt.toISOString().slice(0,10):String(dt||'')}`;
+  const byJob=new Map(); allJobs().forEach(l=>{ const k=(l['Job #']||'')+'|'+(l['Cost Code']||''); const o=byJob.get(k)||{job:l['Job #']||'',name:l['Job Name']||'',cc:l['Cost Code']||'',cp:l['Certified Payroll']||'',wa:l['Washington']||'',h:0,rh:0,rd:0,cpr:0,days:new Set(),overDays:new Set()};
+    o.h+=+l['Hours']||0; o.rh+=+l['Rounded Hours']||0; o.rd+=+l['Rounding Diff (h)']||0; o.on=(o.on||0)+(+l['On-Site Hours']||0); o.haul=(o.haul||0)+(+l['Haul Hours (to/from)']||0); o.cpr+=+l['CPR Hours']||0; o.days.add(dayKey(l.Driver,l.Date)); if(l['Over 120 Min']==='Yes') o.overDays.add(dayKey(l.Driver,l.Date)); if(!o.name&&l['Job Name']) o.name=l['Job Name']; byJob.set(k,o); });
   [...byJob.values()].sort((a,b)=>String(a.job).localeCompare(String(b.job))||String(a.cc).localeCompare(String(b.cc)))
-    .forEach(o=>jt.addRow([o.job,o.name,o.cc,o.cp,o.wa,Math.round(o.h*100)/100,Math.round((o.on||0)*100)/100,Math.round((o.haul||0)*100)/100,Math.round(o.cpr*100)/100,o.n,o.over]));
+    .forEach(o=>jt.addRow([o.job,o.name,o.cc,o.cp,o.wa,Math.round(o.h*100)/100,Math.round(o.rh*100)/100,Math.round(o.rd*100)/100,Math.round((o.on||0)*100)/100,Math.round((o.haul||0)*100)/100,Math.round(o.cpr*100)/100,o.days.size,o.overDays.size]));
   jt.getColumn(2).width=34;
   // Totals per driver
-  const sws=wb.addWorksheet('Hours by Driver'); const scols=['Driver','Days','Total Hours','Total Loads','Total Miles']; styleSheet(sws,scols);
-  const by=new Map(); sorted().forEach(({row})=>{ const k=row.Driver||'(blank)'; const o=by.get(k)||{d:0,h:0,l:0,m:0}; o.d++; o.h+=+row['Total Hours']||0; o.l+=+row['Total Loads']||0; o.m+=+row['Total Miles']||0; by.set(k,o); });
-  [...by.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([k,o])=>sws.addRow([k,o.d,Math.round(o.h*100)/100,o.l,o.m]));
+  const sws=wb.addWorksheet('Hours by Driver'); const scols=['Driver','Days','Timecards','Total Hours','Rounded Hours','Rounding Diff (h)','Total Loads','Total Miles']; styleSheet(sws,scols);
+  const by=new Map(); sorted().forEach(({row})=>{ const k=row.Driver||'(blank)'; const o=by.get(k)||{days:new Set(),c:0,h:0,rh:0,rd:0,l:0,m:0}; o.days.add(dayKey(row.Driver,row.Date)); o.c++; o.h+=+row['Total Hours']||0; o.rh+=+row['Rounded Hours']||0; o.rd+=+row['Rounding Diff (h)']||0; o.l+=+row['Total Loads']||0; o.m+=+row['Total Miles']||0; by.set(k,o); });
+  [...by.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([k,o])=>sws.addRow([k,o.days.size,o.c,Math.round(o.h*100)/100,Math.round(o.rh*100)/100,Math.round(o.rd*100)/100,o.l,o.m]));
   sws.getColumn(1).width=24;
   const buf=await wb.xlsx.writeBuffer();
   save(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), baseName()+'.xlsx');
