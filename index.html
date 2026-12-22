@@ -290,7 +290,7 @@
    - "Send" creates an Excel file and opens the phone's share menu
      so the driver can email it to the office.
    ============================================================ */
-const APP_VERSION = "1.26.0";
+const APP_VERSION = "1.26.1";
 const LISTS_FILE = "dropdowns.xlsx";
 
 // Used only if dropdowns.xlsx can't be loaded the very first time.
@@ -367,6 +367,15 @@ function newDraft(){
     loads:[], injured:'', initials:initialsOf(p.driver), initialsTouched:false, notes:'', signature:'' };
 }
 function save(){ store.set('tc_draft', draft); const s=$('#savedNote'); if(s){ s.textContent='Saved on this phone · '+fmt12(nowHM()); } }
+/* The next timecard is started the moment one is sent, so it carries that day's date. Until the driver enters something
+   (or picks a date on purpose), keep a blank card on today's date: when the app opens, comes back on screen, and every few minutes. */
+const blankCard=d=>!d.loads.length&&!d.start&&!d.end&&!d.endMiles&&!d.signature&&!d.notes&&!d.injured&&!(d.paperwork||[]).length;
+function rollDate(){
+  if(!draft||draft.dateTouched||draft.part>1||draft.switchOut) return false;
+  const t=todayISO(); if(draft.date===t||!blankCard(draft)) return false;
+  draft.date=t; save(); return true;
+}
+function checkDate(){ if(rollDate() && !$('#modal.show')) render(); }
 function setF(k,v){ draft[k]=v; save(); updateTotals(); if(k==='start'||k==='end'||k==='date') refreshIssues(); }
 
 /* ---------- totals ---------- */
@@ -650,7 +659,7 @@ function renderForm(main){
 
   // 1. Driver & truck
   const s1=section('Driver & Truck');
-  const date=el('input',{type:'date',value:draft.date}); date.addEventListener('change',()=>setF('date',date.value));
+  const date=el('input',{type:'date',value:draft.date}); date.addEventListener('change',()=>{ draft.dateTouched=date.value!==todayISO(); setF('date',date.value); }); // a date picked on purpose stays
   s1.append(
     field('Date', date),
     field('Driver Name', makePick('drivers',draft.driver,v=>{ draft.driver=v; if(!draft.initialsTouched){ draft.initials=initialsOf(v); const ii=$('#initials'); if(ii) ii.value=draft.initials; } save(); },{noun:'name'})),
@@ -1047,6 +1056,9 @@ function analyze(d){
   }
   // No "later than the current time" warnings: drivers often fill in times just before they leave a site.
   if(d.date && d.date>todayISO()) warns.push('Date is in the future');
+  if(d.date && d.date<todayISO()){ // earlier day: fine if meant (or an overnight shift that ended today), but ask
+    const y=new Date(); y.setDate(y.getDate()-1); const yISO=`${y.getFullYear()}-${pad(y.getMonth()+1)}-${pad(y.getDate())}`;
+    if(!(d.date===yISO && S!=null && E!=null && E<S)) warns.push(`This timecard is dated ${fmtDate(d.date)}, not today. If it's for today, change the Date at the top.`); }
   // mileage
   const m=totalMiles(d);
   if(m!=null&&m<0) errs.push('Ending mileage is less than beginning mileage');
@@ -2236,8 +2248,10 @@ function resend(h){
 $('#menuBtn').addEventListener('click',()=>{ if(profile && codeOk()) openMenu(); });
 $('#reviewBtn').addEventListener('click',openReview);
 applyLook();
+rollDate(); // before the first draw, so a blank card opens on today's date
 render();
 setTimeout(prunePhotos,3000); // tidy up photos no timecard uses any more
+checkDate(); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkDate(); }); window.addEventListener('focus',checkDate); setInterval(checkDate,5*60*1000);
 refreshLists(false);
 if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
 if(navigator.storage && navigator.storage.persist){ navigator.storage.persist().catch(()=>{}); }
