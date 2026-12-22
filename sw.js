@@ -1,5 +1,5 @@
 // Keeps the app working with no signal. Bump CACHE when you change app files.
-const CACHE = 'timecard-v63';
+const CACHE = 'timecard-v64';
 const SHELL = ['./', './index.html', './office.html', './exceljs.min.js', './dropdowns.xlsx', './manifest.json',
                './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 

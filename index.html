@@ -290,7 +290,7 @@
    - "Send" creates an Excel file and opens the phone's share menu
      so the driver can email it to the office.
    ============================================================ */
-const APP_VERSION = "1.26.1";
+const APP_VERSION = "1.26.2";
 const LISTS_FILE = "dropdowns.xlsx";
 
 // Used only if dropdowns.xlsx can't be loaded the very first time.
@@ -1390,13 +1390,15 @@ function sendArea(s, r, isDraft){
 
 async function shareFile(file, r, isDraft, photos=[]){
   const subject=`Timecard ${fmtDate(r.date)} - ${r.driver} - Truck ${r.truck}`;
-  const body=`${subject}\nTotal hours: ${r.totalHours}\nLoads: ${r.totalLoads}\nInjured: ${r.injured}`;
+  // one item per line (CRLF, which more email apps keep); the "•" keeps it readable if an app still runs the lines together
+  const nPhotos=photoNames(r).all.length;
+  const body=[subject,'',`• Total hours: ${r.totalHours}`,`• Loads: ${r.totalLoads}`,`• Injured: ${r.injured}`].concat(nPhotos?[`• Photos: ${nPhotos}`]:[]).join('\r\n');
   const files=[file,...photos], can=f=>!!(navigator.canShare && navigator.canShare({files:f}));
   if(window.top!==window.self && !can([file])){ previewOutput(r, isDraft); return; }
   copyEmails(true); // not awaited, so the share menu still opens from the same tap
   let how='shared';
   if(can(files)){
-    try{ await navigator.share({files, title:subject, text:body+(photos.length?`\nPhotos: ${photos.length}`:'')}); }
+    try{ await navigator.share({files, title:subject, text:body}); }
     catch(e){ if(e && e.name==='AbortError'){ toast('Not sent. Tap "Send to Office" when ready.'); return; } how='downloaded'; files.forEach(downloadFile); }
   } else { how='downloaded'; files.forEach(downloadFile); }
   markSent(r, how, isDraft);
